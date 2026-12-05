@@ -1,5 +1,14 @@
 import { NextResponse } from 'next/server';
-import { callExaoneChat, toExaoneErrorResponse } from '@/lib/exaone';
+import {
+  callExaoneChat,
+  getValidatedExaoneApiKey,
+  toExaoneErrorResponse,
+} from '@/lib/exaone';
+import {
+  callGeminiTextWithKey,
+  extractUserGeminiKeyFromRequest,
+  toGeminiUserErrorResponse,
+} from '@/lib/geminiServer';
 
 export const maxDuration = 30;
 
@@ -9,6 +18,9 @@ interface BookPostInput {
   content?: string | null;
   page_number?: number | null;
 }
+
+const SYSTEM_PROMPT =
+  '당신은 깊이 있는 한국어 독서 에세이스트이자 서평가입니다. 사용자가 남긴 인용구와 사색 메모를 서론·본론·결론의 짜임새 있는 종합 독서감상문으로 정리해 주세요. 기록에 없는 인용구를 지어내지 마세요.';
 
 export async function POST(req: Request) {
   try {
@@ -20,7 +32,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: '도서 정보가 올바르지 않습니다.' }, { status: 400 });
     }
 
-    // 과도한 토큰 사용을 막기 위해 최근 기록 최대 25건을 정리해 전달
     const recentPosts = posts.slice(0, 25);
     const quotesList = recentPosts
       .filter((p) => p.post_type === 'QUOTE' && p.quote)
@@ -51,24 +62,43 @@ ${notesList || '아직 작성된 메모가 없습니다.'}
 - 인사말 없이 감상문 본문만 정제된 한국어(공백 포함 700자 내외)로 작성해 주세요.
 `.trim();
 
-    const { content, model } = await callExaoneChat({
-      messages: [
-        {
-          role: 'system',
-          content:
-            '당신은 깊이 있는 한국어 독서 에세이스트이자 서평가입니다. 사용자가 남긴 인용구와 사색 메모를 서론·본론·결론의 짜임새 있는 종합 독서감상문으로 정리해 주세요. 기록에 없는 인용구를 지어내지 마세요.',
-        },
-        {
-          role: 'user',
-          content: promptText,
-        },
-      ],
-      temperature: 0.7,
-      maxTokens: 3200,
-      reasoningEffort: 'low',
-    });
+    const userGeminiKey = extractUserGeminiKeyFromRequest(req);
+    if (userGeminiKey) {
+      try {
+        const result = await callGeminiTextWithKey({
+          apiKey: userGeminiKey,
+          systemPrompt: SYSTEM_PROMPT,
+          userPrompt: promptText,
+          temperature: 0.7,
+          maxOutputTokens: 2048,
+        });
+        return NextResponse.json(result);
+      } catch (err) {
+        return toGeminiUserErrorResponse(err);
+      }
+    }
 
-    return NextResponse.json({ content, model });
+    if (getValidatedExaoneApiKey()) {
+      const { content, model } = await callExaoneChat({
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: promptText },
+        ],
+        temperature: 0.7,
+        maxTokens: 3200,
+        reasoningEffort: 'low',
+      });
+      return NextResponse.json({ content, model });
+    }
+
+    return NextResponse.json(
+      {
+        error:
+          '개인 Gemini 무료 API 키가 연결되지 않았습니다. 상단 [AI 키] 버튼에서 무료 키를 발급해 내 브라우저에 저장해 주세요.',
+        needsUserKey: true,
+      },
+      { status: 401 }
+    );
   } catch (err) {
     return toExaoneErrorResponse(err);
   }

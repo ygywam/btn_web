@@ -1,31 +1,45 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
-import Navbar from '@/components/Navbar';
+import React, { useState, useCallback, useEffect } from 'react';
+import Navbar, { type MainTabId } from '@/components/Navbar';
 import EntryGate from '@/components/EntryGate';
 import SpotlightCoachmark, { type TourStep } from '@/components/SpotlightCoachmark';
 import BookSearchModal from '@/components/BookSearchModal';
+import ManualBookModal, { type ManualBookDraft } from '@/components/ManualBookModal';
+import GeminiKeyModal from '@/components/GeminiKeyModal';
 import AddPostModal from '@/components/AddPostModal';
 import AuthModal from '@/components/AuthModal';
 import NicknameModal from '@/components/NicknameModal';
-import BookCard from '@/components/BookCard';
+import HomeTab from '@/components/HomeTab';
+import LibraryDockTab from '@/components/LibraryDockTab';
+import DexTab from '@/components/DexTab';
 import FeedCard from '@/components/FeedCard';
 import AnalyticsTab from '@/components/AnalyticsTab';
 import BookReportModal from '@/components/BookReportModal';
 import StatsDetailModal, { type StatsDetailType } from '@/components/StatsDetailModal';
-import LibraryStatsBar from '@/components/LibraryStatsBar';
-import { BookOpen, Plus, Compass, MessageSquare, AlertTriangle, Loader2 } from 'lucide-react';
+import { Plus, Compass, MessageSquare } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { saveProfileToStorage } from '@/lib/auth';
+import { getUserGeminiKey } from '@/lib/userGeminiKey';
 import { useBookTuningData } from '@/lib/useBookTuningData';
-import type { Book, BookStatus } from '@/types/database';
+import type { Book } from '@/types/database';
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<'library' | 'feed' | 'analytics'>('library');
-  const [libraryFilter, setLibraryFilter] = useState<BookStatus | 'ALL'>('ALL');
+  const [activeTab, setActiveTab] = useState<MainTabId>('home');
 
   // 모달 제어 상태
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isManualOpen, setIsManualOpen] = useState(false);
+  const [manualDraft, setManualDraft] = useState<ManualBookDraft | null>(null);
+  const [isGeminiKeyOpen, setIsGeminiKeyOpen] = useState(false);
+  const [hasGeminiKey, setHasGeminiKey] = useState(false);
+
+  useEffect(() => {
+    setHasGeminiKey(Boolean(getUserGeminiKey()));
+    const syncKey = () => setHasGeminiKey(Boolean(getUserGeminiKey()));
+    window.addEventListener('booktuning-gemini-key-changed', syncKey);
+    return () => window.removeEventListener('booktuning-gemini-key-changed', syncKey);
+  }, []);
   const [isAddPostOpen, setIsAddPostOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isNicknameOpen, setIsNicknameOpen] = useState(false);
@@ -64,9 +78,6 @@ export default function HomePage() {
   // 내 기록과 공개 피드 분리 (타인의 글이 내 통계에 합산되지 않도록 격리)
   const myPosts = profile ? posts.filter((p) => p.user_id === profile.id) : [];
   const publicPosts = posts.filter((p) => p.is_public);
-  const filteredBooks = books.filter((b) =>
-    libraryFilter === 'ALL' ? true : b.status === libraryFilter
-  );
 
   // 독서 통계 계산 (내 도서 + 내 문장 기준)
   const readingCount = books.filter((b) => b.status === 'READING').length;
@@ -74,6 +85,11 @@ export default function HomePage() {
   const quoteCount = myPosts.filter(
     (p) => p.post_type === 'QUOTE' || Boolean(p.quote && p.quote.trim())
   ).length;
+
+  const openManualBookModal = (draft?: ManualBookDraft | null) => {
+    setManualDraft(draft ?? null);
+    setIsManualOpen(true);
+  };
 
   if (!isLoaded) {
     return (
@@ -99,13 +115,17 @@ export default function HomePage() {
       <Navbar
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        libraryCount={books.length}
+        dexCount={completedCount}
+        hasGeminiKey={hasGeminiKey}
+        onOpenGeminiKey={() => setIsGeminiKeyOpen(true)}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenNewPost={() => {
           setSelectedBookForPost(undefined);
           setIsAddPostOpen(true);
         }}
         onOpenTour={() => {
-          setActiveTab('library');
+          setActiveTab('home');
           setForceTour(true);
         }}
         onOpenAuth={() => setIsAuthOpen(true)}
@@ -117,7 +137,7 @@ export default function HomePage() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {!isSupabaseConfigured && (
           <div className="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+            <span>⚠️</span>
             <span>
               클라우드(Supabase) 환경변수가 연결되지 않은 상태입니다. 현재 기기 브라우저에만 임시 저장됩니다.
             </span>
@@ -137,89 +157,45 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* 탭 1: 내 서재 */}
+        {/* 탭 1: 홈 대시보드 */}
+        {activeTab === 'home' && (
+          <HomeTab
+            books={books}
+            posts={myPosts}
+            isLoading={isDataLoading}
+            onOpenManualModal={openManualBookModal}
+            onOpenGeminiModal={() => setIsGeminiKeyOpen(true)}
+            onSelectBookForPost={(bookId) => {
+              setSelectedBookForPost(bookId);
+              setIsAddPostOpen(true);
+            }}
+            onGoToLibrary={() => setActiveTab('library')}
+            onGoToFeed={() => setActiveTab('feed')}
+          />
+        )}
+
+        {/* 탭 2: 내 서재 (Dock 캐러셀 + 상세 관리) */}
         {activeTab === 'library' && (
-          <div className="space-y-6 sm:space-y-8">
-            <LibraryStatsBar
-              readingCount={readingCount}
-              completedCount={completedCount}
-              quoteCount={quoteCount}
-              onSelectStat={(type) => setStatsDetailType(type)}
-            />
-
-            <div
-              data-tour="library-filters"
-              className="flex items-center gap-1.5 overflow-x-auto py-1 no-scrollbar"
-            >
-              {(['ALL', 'READING', 'COMPLETED', 'WISH'] as const).map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setLibraryFilter(st)}
-                  className={`touch-target px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap ${
-                    libraryFilter === st
-                      ? 'bg-neutral-900 text-white shadow-sm'
-                      : 'bg-white border border-[#E8E3D5] text-neutral-600 hover:text-neutral-900'
-                  }`}
-                >
-                  {st === 'ALL'
-                    ? '전체 책장'
-                    : st === 'READING'
-                    ? '📖 읽는 중'
-                    : st === 'COMPLETED'
-                    ? '✅ 완독'
-                    : '⭐ 읽고 싶은'}
-                </button>
-              ))}
-            </div>
-
-            {isDataLoading ? (
-              <div className="py-16 flex flex-col items-center justify-center bg-white border border-[#E8E3D5] rounded-3xl gap-2 text-neutral-500">
-                <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
-                <span className="text-xs">클라우드 서재를 불러오는 중...</span>
-              </div>
-            ) : filteredBooks.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                {filteredBooks.map((book, idx) => (
-                  <div key={book.id} data-tour={idx === 0 ? 'library-shelf' : undefined}>
-                    <BookCard
-                      book={book}
-                      onUpdateProgress={handleUpdateProgress}
-                      onUpdateTotalPages={handleUpdateTotalPages}
-                      onUpdateStatus={handleUpdateStatus}
-                      onSelectForPost={(selected) => {
-                        setSelectedBookForPost(selected.id);
-                        setIsAddPostOpen(true);
-                      }}
-                      onOpenReport={(selected) => {
-                        setSelectedBookForReport(selected);
-                        setIsReportOpen(true);
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div
-                data-tour="library-shelf"
-                className="py-16 text-center bg-white border border-[#E8E3D5] rounded-3xl p-6"
-              >
-                <BookOpen className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
-                <h3 className="font-bold text-base text-neutral-800 mb-1">
-                  아직 등록된 책이 없습니다.
-                </h3>
-                <p className="text-xs text-neutral-500 max-w-sm mx-auto mb-4">
-                  카카오 도서 검색으로 지금 읽고 있는 책을 등록하고 오늘 읽은 페이지를 기록해 보세요.
-                </p>
-                <button
-                  onClick={() => setIsSearchOpen(true)}
-                  className="touch-target px-4 py-2.5 text-xs font-bold text-slate-950 bg-amber-500 hover:bg-amber-400 active:scale-95 rounded-xl shadow-sm transition-all inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  도서 검색하여 첫 책 등록하기
-                </button>
-              </div>
-            )}
-          </div>
+          <LibraryDockTab
+            books={books}
+            isDataLoading={isDataLoading}
+            readingCount={readingCount}
+            completedCount={completedCount}
+            quoteCount={quoteCount}
+            onSelectStat={(type) => setStatsDetailType(type)}
+            onOpenManualModal={() => openManualBookModal(null)}
+            onUpdateProgress={handleUpdateProgress}
+            onUpdateTotalPages={handleUpdateTotalPages}
+            onUpdateStatus={handleUpdateStatus}
+            onSelectForPost={(selected) => {
+              setSelectedBookForPost(selected.id);
+              setIsAddPostOpen(true);
+            }}
+            onOpenReport={(selected) => {
+              setSelectedBookForReport(selected);
+              setIsReportOpen(true);
+            }}
+          />
         )}
 
         {/* 탭 2: 공개 피드 */}
@@ -275,7 +251,18 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* 탭 3: 독서 통계 및 AI 분석 */}
+        {/* 탭 4: 완독 도서 도감 */}
+        {activeTab === 'dex' && (
+          <DexTab
+            books={books}
+            onOpenReport={(selected) => {
+              setSelectedBookForReport(selected);
+              setIsReportOpen(true);
+            }}
+          />
+        )}
+
+        {/* 탭 5: 독서 통계 및 AI 분석 */}
         {activeTab === 'analytics' && (
           <AnalyticsTab
             books={books}
@@ -313,6 +300,18 @@ export default function HomePage() {
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         onAddBook={handleAddBook}
+      />
+
+      <ManualBookModal
+        isOpen={isManualOpen}
+        initialDraft={manualDraft}
+        onClose={() => setIsManualOpen(false)}
+        onSubmit={handleAddBook}
+      />
+
+      <GeminiKeyModal
+        isOpen={isGeminiKeyOpen}
+        onClose={() => setIsGeminiKeyOpen(false)}
       />
 
       <AddPostModal

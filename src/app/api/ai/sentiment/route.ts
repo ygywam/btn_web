@@ -1,7 +1,19 @@
 import { NextResponse } from 'next/server';
-import { callExaoneChat, toExaoneErrorResponse } from '@/lib/exaone';
+import {
+  callExaoneChat,
+  getValidatedExaoneApiKey,
+  toExaoneErrorResponse,
+} from '@/lib/exaone';
+import {
+  callGeminiTextWithKey,
+  extractUserGeminiKeyFromRequest,
+  toGeminiUserErrorResponse,
+} from '@/lib/geminiServer';
 
 export const maxDuration = 30;
+
+const SYSTEM_PROMPT =
+  '당신은 따뜻하고 통찰력 있는 독서 멘토입니다. 사용자가 기록한 책 제목, 수집한 문장, 개인 메모를 바탕으로 사색적인 한국어 독서감상 노트(3~5문장)를 자연스럽게 작성해 주세요. 과장된 수식어나 인사말은 생략하고 본문만 간결하게 작성하세요.';
 
 export async function POST(req: Request) {
   try {
@@ -17,24 +29,45 @@ export async function POST(req: Request) {
       );
     }
 
-    const { content, model } = await callExaoneChat({
-      messages: [
-        {
-          role: 'system',
-          content:
-            '당신은 따뜻하고 통찰력 있는 독서 멘토입니다. 사용자가 기록한 책 제목, 수집한 문장, 개인 메모를 바탕으로 사색적인 한국어 독서감상 노트(3~5문장)를 자연스럽게 작성해 주세요. 과장된 수식어나 인사말은 생략하고 본문만 간결하게 작성하세요.',
-        },
-        {
-          role: 'user',
-          content: `도서: ${title || '미지정'}\n수집한 문장: "${quote || '없음'}"\n사용자 메모: ${userNotes || '없음'}\n\n이 기록을 바탕으로 깊이 있는 독서 노트를 작성해 주세요.`,
-        },
-      ],
-      temperature: 0.7,
-      maxTokens: 2048,
-      reasoningEffort: 'low',
-    });
+    const userPrompt = `도서: ${title || '미지정'}\n수집한 문장: "${quote || '없음'}"\n사용자 메모: ${userNotes || '없음'}\n\n이 기록을 바탕으로 깊이 있는 독서 노트를 작성해 주세요.`;
 
-    return NextResponse.json({ content, model });
+    const userGeminiKey = extractUserGeminiKeyFromRequest(req);
+    if (userGeminiKey) {
+      try {
+        const result = await callGeminiTextWithKey({
+          apiKey: userGeminiKey,
+          systemPrompt: SYSTEM_PROMPT,
+          userPrompt,
+          temperature: 0.7,
+          maxOutputTokens: 1200,
+        });
+        return NextResponse.json(result);
+      } catch (err) {
+        return toGeminiUserErrorResponse(err);
+      }
+    }
+
+    if (getValidatedExaoneApiKey()) {
+      const { content, model } = await callExaoneChat({
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: 0.7,
+        maxTokens: 2048,
+        reasoningEffort: 'low',
+      });
+      return NextResponse.json({ content, model });
+    }
+
+    return NextResponse.json(
+      {
+        error:
+          '개인 Gemini 무료 API 키가 연결되지 않았습니다. 상단 [AI 키] 버튼에서 무료 키를 발급해 내 브라우저에 저장해 주세요.',
+        needsUserKey: true,
+      },
+      { status: 401 }
+    );
   } catch (err) {
     return toExaoneErrorResponse(err);
   }

@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
+import {
+  DEFAULT_GEMINI_TEXT_MODEL,
+  extractUserGeminiKeyFromRequest,
+} from '@/lib/geminiServer';
 
 export const maxDuration = 30;
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
-const DEFAULT_GEMINI_OCR_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_OCR_MODEL = DEFAULT_GEMINI_TEXT_MODEL;
 const MAX_IMAGE_BYTES = 4_200_000;
 
 const PLACEHOLDER_KEY_MARKERS = [
@@ -156,14 +160,15 @@ async function callGeminiOcr(params: {
 
 export async function POST(req: Request) {
   try {
-    const apiKey = getValidatedGeminiApiKey();
+    const apiKey = extractUserGeminiKeyFromRequest(req) || getValidatedGeminiApiKey();
     if (!apiKey) {
       return NextResponse.json(
         {
           error:
-            '사진 문자 인식(OCR)용 GEMINI_API_KEY가 설정되지 않았습니다. Vercel 환경 변수 설정을 확인해 주세요.',
+            '책 사진 OCR을 사용하려면 개인 Gemini 무료 API 키를 먼저 연결해 주세요. (상단 [AI 키] 버튼에서 내 브라우저에 저장 가능)',
+          needsUserKey: true,
         },
-        { status: 503 }
+        { status: 401 }
       );
     }
 

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Sparkles, Globe, Lock, Loader2, Quote, BookOpen, Send, Camera, HelpCircle } from 'lucide-react';
 import SpotlightCoachmark, { type TourStep } from '@/components/SpotlightCoachmark';
+import { buildAiRequestHeaders } from '@/lib/userGeminiKey';
 import type { Book, PostType } from '@/types/database';
 
 const POST_MODAL_STEPS: TourStep[] = [
@@ -163,7 +164,7 @@ export default function AddPostModal({
       const base64Data = await compressImageForOcr(file);
       const res = await fetch('/api/ocr', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAiRequestHeaders(),
         body: JSON.stringify({ imageBase64: base64Data }),
       });
 
@@ -207,7 +208,7 @@ export default function AddPostModal({
     try {
       const res = await fetch('/api/ai/sentiment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAiRequestHeaders(),
         body: JSON.stringify({
           title: currentBook?.title,
           quote: quote.trim(),

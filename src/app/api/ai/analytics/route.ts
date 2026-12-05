@@ -3,8 +3,14 @@ import {
   callExaoneChat,
   extractJsonFromExaoneText,
   ExaoneApiError,
+  getValidatedExaoneApiKey,
   toExaoneErrorResponse,
 } from '@/lib/exaone';
+import {
+  callGeminiTextWithKey,
+  extractUserGeminiKeyFromRequest,
+  toGeminiUserErrorResponse,
+} from '@/lib/geminiServer';
 
 export const maxDuration = 30;
 
@@ -98,22 +104,49 @@ ${postsSummary || '아직 수집된 문장이나 메모가 없습니다.'}
 }
 `.trim();
 
-    const { content, model } = await callExaoneChat({
-      messages: [
+    const systemPrompt =
+      '당신은 한국어 독서 데이터 분석가이자 서점 큐레이터입니다. 반드시 유효한 JSON 객체만 응답하세요. 실존하는 도서 제목과 저자명을 정확히 추천하세요.';
+
+    let content = '';
+    let model = '';
+
+    const userGeminiKey = extractUserGeminiKeyFromRequest(req);
+    if (userGeminiKey) {
+      try {
+        const res = await callGeminiTextWithKey({
+          apiKey: userGeminiKey,
+          systemPrompt,
+          userPrompt: promptText,
+          temperature: 0.7,
+          maxOutputTokens: 2048,
+        });
+        content = res.content;
+        model = res.model;
+      } catch (err) {
+        return toGeminiUserErrorResponse(err);
+      }
+    } else if (getValidatedExaoneApiKey()) {
+      const res = await callExaoneChat({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: promptText },
+        ],
+        temperature: 0.7,
+        maxTokens: 3200,
+        reasoningEffort: 'low',
+      });
+      content = res.content;
+      model = res.model;
+    } else {
+      return NextResponse.json(
         {
-          role: 'system',
-          content:
-            '당신은 한국어 독서 데이터 분석가이자 서점 큐레이터입니다. 반드시 유효한 JSON 객체만 응답하세요. 실존하는 도서 제목과 저자명을 정확히 추천하세요.',
+          error:
+            '개인 Gemini 무료 API 키가 연결되지 않았습니다. 상단 [AI 키] 버튼에서 무료 키를 발급해 내 브라우저에 저장해 주세요.',
+          needsUserKey: true,
         },
-        {
-          role: 'user',
-          content: promptText,
-        },
-      ],
-      temperature: 0.7,
-      maxTokens: 3200,
-      reasoningEffort: 'low',
-    });
+        { status: 401 }
+      );
+    }
 
     const parsed = extractJsonFromExaoneText<Partial<AnalyticsAiPayload>>(content);
 

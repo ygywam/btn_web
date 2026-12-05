@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { X, Sparkles, BookOpen, Quote, FileText, Loader2, Copy, Check, Globe } from 'lucide-react';
+import { buildAiRequestHeaders } from '@/lib/userGeminiKey';
 import type { Book, Post } from '@/types/database';
 
 interface BookReportModalProps {
@@ -48,7 +49,7 @@ export default function BookReportModal({
     try {
       const res = await fetch('/api/ai/book-report', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAiRequestHeaders(),
         body: JSON.stringify({
           book,
           posts: bookPosts,

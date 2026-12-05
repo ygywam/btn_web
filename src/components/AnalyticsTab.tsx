@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { BookOpen, Sparkles, TrendingUp, Bookmark, Award, Search, Loader2, ArrowRight, UserCheck } from 'lucide-react';
+import { buildAiRequestHeaders } from '@/lib/userGeminiKey';
 import type { Book, Post } from '@/types/database';
 import type { StatsDetailType } from '@/components/StatsDetailModal';
 
@@ -44,7 +45,7 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
     try {
       const res = await fetch('/api/ai/analytics', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAiRequestHeaders(),
         body: JSON.stringify({ books, posts }),
       });
       const data = await res.json().catch(() => ({}));

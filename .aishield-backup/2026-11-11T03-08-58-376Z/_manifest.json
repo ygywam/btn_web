@@ -1,0 +1,17 @@
+{
+  "at": "2026-11-11T03:09:06.289Z",
+  "files": [
+    ".next\\server\\app\\index.html",
+    ".next\\server\\app\\privacy.html",
+    ".next\\server\\app\\terms.html",
+    ".next\\server\\app\\_not-found.html",
+    ".next\\server\\pages\\404.html",
+    ".next\\server\\pages\\500.html"
+  ],
+  "createdFiles": [
+    ".next\\llms.txt",
+    ".next\\robots.txt",
+    ".next\\.well-known\\tdmrep.json",
+    "LICENSE"
+  ]
+}

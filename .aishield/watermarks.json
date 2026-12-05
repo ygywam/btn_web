@@ -1,0 +1,48 @@
+{
+  "site": {
+    "owner": "조용희(서울외고),기록조율사",
+    "domain": "https://btnweb.vercel.app"
+  },
+  "watermarks": [
+    {
+      "id": "7c18d3b70f0d",
+      "ts": "2026-11-11T03:01:44.300Z",
+      "hash": "1e46bcf00d3b158280577564731e814d15e759d6d2c1d715a78b7b0eca2e7156",
+      "payload": {
+        "v": 1,
+        "id": "7c18d3b70f0d",
+        "owner": "조용희(서울외고),기록조율사",
+        "domain": "https://btnweb.vercel.app",
+        "ts": "2026-11-11T03:01:44.300Z"
+      },
+      "files": [
+        ".next\\server\\app\\index.html",
+        ".next\\server\\app\\privacy.html",
+        ".next\\server\\app\\terms.html",
+        ".next\\server\\app\\_not-found.html",
+        ".next\\server\\pages\\404.html",
+        ".next\\server\\pages\\500.html"
+      ]
+    },
+    {
+      "id": "5bbbeabab428",
+      "ts": "2026-11-11T03:09:01.192Z",
+      "hash": "080dd55ed5389f904c3ac6d964bdf04befe0a93729fd1abaf0e370d20650c725",
+      "payload": {
+        "v": 1,
+        "id": "5bbbeabab428",
+        "owner": "조용희(서울외고),기록조율사",
+        "domain": "btnweb.vercel.app",
+        "ts": "2026-11-11T03:09:01.192Z"
+      },
+      "files": [
+        ".next\\server\\app\\index.html",
+        ".next\\server\\app\\privacy.html",
+        ".next\\server\\app\\terms.html",
+        ".next\\server\\app\\_not-found.html",
+        ".next\\server\\pages\\404.html",
+        ".next\\server\\pages\\500.html"
+      ]
+    }
+  ]
+}
