@@ -5,11 +5,11 @@ const nextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'search1.kakaocdn.net',
+        hostname: '**',
       },
       {
-        protocol: 'https',
-        hostname: '*.kakaocdn.net',
+        protocol: 'http',
+        hostname: '**',
       },
       {
         protocol: 'https',

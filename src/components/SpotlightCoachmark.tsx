@@ -48,7 +48,7 @@ export const DEFAULT_NAVBAR_STEPS: TourStep[] = [
   },
   {
     targetSelector: '[data-tour="home-search-bar"]',
-    title: '6. 카카오+국립중앙도서관 검색 & 직접 등록',
+    title: '6. 도서관 정보나루+NL 검색 & 직접 등록',
     description: '책 제목·저자로 검색하면 표지와 총 쪽수를 자동으로 불러오며, 없는 책은 [직접 등록]으로 바로 추가할 수 있습니다.',
     postitTip: '서재에 책을 먼저 등록해야 책별 감상문을 묶을 수 있습니다.',
     tab: 'home',

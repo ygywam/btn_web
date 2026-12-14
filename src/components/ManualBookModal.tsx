@@ -128,7 +128,7 @@ export default function ManualBookModal({
         </div>
 
         <div className="mt-4 p-3 rounded-2xl bg-amber-50 border border-amber-200/80 text-[11px] text-neutral-700 leading-relaxed">
-          💡 <strong>카카오 + 국립중앙도서관(NL) 하이브리드 연동</strong>
+          💡 <strong>도서관 정보나루 + 국립중앙도서관(NL) 하이브리드 연동</strong>
           <br />
           검색된 책은 표지·서지 정보와 함께 총 쪽수를 자동 확인합니다. 쪽수가 다르거나 직접 등록할 때는 아래에서 자유롭게 입력해 주세요.
         </div>

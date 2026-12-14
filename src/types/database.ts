@@ -56,17 +56,21 @@ export interface Comment {
   profiles?: Profile;
 }
 
-export interface KakaoBookItem {
+export interface BookSearchItem {
   title: string;
   contents: string;
-  url: string;
+  url?: string;
   isbn: string;
-  datetime: string;
+  isbn13?: string;
+  datetime?: string;
   authors: string[];
   publisher: string;
-  translators: string[];
-  sale_price: number;
-  price: number;
+  translators?: string[];
+  sale_price?: number;
+  price?: number;
   thumbnail: string;
-  status: string;
+  total_pages?: number;
+  status?: string;
 }
+
+export type KakaoBookItem = BookSearchItem;

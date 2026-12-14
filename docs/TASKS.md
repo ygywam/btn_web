@@ -22,3 +22,4 @@
 - [x] 20. EXAONE AI 실제 API 연동(k-exaone_v2.5 · 공통 헬퍼 · 오류 투명화) 및 책 사진 Gemini OCR(클라이언트 이미지 압축 · Gemini Vision) 구현 및 로컬 빌드·브라우저 검증 완료
 - [x] 21. 개인버전 UI 참고 화면 개편: 상단 5탭(홈·서재·피드·도감·통계), 홈 대시보드·월별 캘린더(Supabase posts 날짜 기반), 카카오+NL 도서 검색 및 직접 등록 모달, 서재 Dock 캐러셀, 완독 도감 탭, 스포트라이트 가이드 현행화 (TypeScript 검증 완료, H:\ 구글 드라이브 파일시스템 제약으로 `next build` EINVAL 확인 필요)
 - [x] 22. 사용자 개인 Gemini 무료 API 키(로컬 브라우저 저장 전용)·발급/저장 안내 모달 및 검색 영역 API 연결 상태 표시 구현 (TypeScript 검증 완료)
+- [x] 23. 카카오 도서 검색 API 종료 대응: 도서관 정보나루(`DATA4LIBRARY_API_KEY`, `srchBooks`·`srchDtlList`) + 국립중앙도서관(`NL_API_KEY`, 쪽수 조회) 하이브리드 전환 및 UI·문서 갱신

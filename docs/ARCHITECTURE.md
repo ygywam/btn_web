@@ -5,7 +5,7 @@
 [사용자 브라우저 (Next.js 14 App Router)]
        │
        ├─ Google OAuth (Supabase Auth)
-       ├─ 도서 검색 API (Kakao / Aladin / NL)
+       ├─ 도서 검색 API (도서관 정보나루 / 국립중앙도서관)
        └─ Supabase Client (@supabase/ssr & supabase-js)
                │
                ▼

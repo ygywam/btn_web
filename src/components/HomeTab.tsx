@@ -21,7 +21,7 @@ interface HomeTabProps {
 const SEGMENT_COUNT = 24;
 
 /**
- * 홈 탭: 카카오+NL 도서 검색바 + 지금 읽는 책(세그먼트 바) + 월별 독서기록 캘린더 + 최근 독서기록
+ * 홈 탭: 도서관 정보나루+NL 도서 검색바 + 지금 읽는 책(세그먼트 바) + 월별 독서기록 캘린더 + 최근 독서기록
  */
 export default function HomeTab({
   books,
@@ -37,7 +37,7 @@ export default function HomeTab({
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searchError, setSearchError] = useState('');
-  const [apiStatus, setApiStatus] = useState<{ kakaoConnected: boolean; nlConnected: boolean } | null>(null);
+  const [apiStatus, setApiStatus] = useState<{ data4libraryConnected: boolean; nlConnected: boolean } | null>(null);
   const [hasUserGeminiKey, setHasUserGeminiKey] = useState(false);
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export default function HomeTab({
       .then((data) => {
         if (data?.ok) {
           setApiStatus({
-            kakaoConnected: Boolean(data.kakaoConnected),
+            data4libraryConnected: Boolean(data.data4libraryConnected),
             nlConnected: Boolean(data.nlConnected),
           });
         }
@@ -98,7 +98,7 @@ export default function HomeTab({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              placeholder="책 제목/저자 검색하기 (카카오+국립중앙도서관)"
+              placeholder="책 제목/저자 검색하기 (도서관 정보나루+국립중앙도서관)"
               className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none py-1.5"
             />
             <button
@@ -129,11 +129,11 @@ export default function HomeTab({
                 표준 검색
               </span>
               <span>
-                <strong>카카오 도서 검색</strong>(표지·서지정보) + <strong>국립중앙도서관</strong>(총 쪽수 자동 연동)
+                <strong>도서관 정보나루</strong>(표지·서지정보) + <strong>국립중앙도서관</strong>(총 쪽수 자동 연동)
               </span>
             </div>
             <span className="text-[10px] text-neutral-400">
-              ※ 알라딘(2026.10.30) · 네이버(2026.07.31) 도서 검색 API 서비스 공식 종료
+              ※ 카카오·알라딘·네이버 도서 검색 API 종료 대응 표준 엔진
             </span>
           </div>
 
@@ -141,16 +141,16 @@ export default function HomeTab({
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                  apiStatus?.kakaoConnected
+                  apiStatus?.data4libraryConnected
                     ? 'bg-emerald-100 text-[#1b4332]'
                     : 'bg-white border border-amber-300 text-amber-900'
                 }`}
               >
                 {apiStatus === null
                   ? '도서 검색 확인 중...'
-                  : apiStatus.kakaoConnected
-                  ? '● 카카오 검색 연결됨'
-                  : '○ 카카오 검색 미연결 (샘플 모드 · Vercel에 KAKAO_REST_API_KEY 등록 필요)'}
+                  : apiStatus.data4libraryConnected
+                  ? '● 정보나루 검색 연결됨'
+                  : '○ 정보나루 검색 미연결 (샘플 모드 · Vercel에 DATA4LIBRARY_API_KEY 등록 필요)'}
               </span>
               {apiStatus && (
                 <span

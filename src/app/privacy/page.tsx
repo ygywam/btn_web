@@ -148,7 +148,7 @@ export default function PrivacyPage() {
                 <strong>Vercel Inc. (웹 호스팅 및 서버리스 실행·국외 이전):</strong> 웹 화면 및 API 라우트 실행을 위한 HTTPS 요청 중계(전송 구간 외 영구 저장 안 함).
               </li>
               <li>
-                <strong>주식회사 카카오 (카카오 도서 검색 API):</strong> 이용자가 입력한 <strong>도서 검색어(제목·저자)만</strong> 전달하며, 사용자 이메일·닉네임 등 개인정보는 전송하지 않습니다.
+                <strong>도서관 정보나루 · 국립중앙도서관 (도서 검색 및 서지정보 API):</strong> 이용자가 입력한 <strong>도서 검색어(제목·저자·ISBN)만</strong> 전달하며, 사용자 이메일·닉네임 등 개인정보는 전송하지 않습니다.
               </li>
               <li>
                 <strong>Google LLC (Google Gemini API · 책 사진 OCR, 국외 이전 가능):</strong> 이용자가 [책 사진 스캔]을 직접 누른 경우에만 <strong>선택한 책 페이지 이미지</strong>를 글자 추출 목적으로 일시 전송하며, 계정 식별정보는 포함하지 않고 서비스 서버에도 저장하지 않습니다.

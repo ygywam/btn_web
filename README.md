@@ -9,8 +9,8 @@
 
 ### 1. 상단 5탭 구성
 - **홈 (`HomeTab`)**
-  - **카카오 + 국립중앙도서관(NL) 하이브리드 도서 검색** 및 **직접 등록 모달(`ManualBookModal`)**
-  - 검색 영역 내 **도서 검색 API(카카오·NL) 연결 상태** 및 **개인 Gemini AI 연결 여부** 실시간 표시
+  - **도서관 정보나루 + 국립중앙도서관(NL) 하이브리드 도서 검색** 및 **직접 등록 모달(`ManualBookModal`)**
+  - 검색 영역 내 **도서 검색 API(정보나루·NL) 연결 상태** 및 **개인 Gemini AI 연결 여부** 실시간 표시
   - **지금 읽는 책**: 24칸 세그먼트 진행률 바 및 현재/전체 쪽수 표시
   - **월별 독서기록 캘린더(`ReadingCalendarCard`)**: 별도 챌린지 테이블 없이 `posts.created_at` 날짜 기반으로 기록일을 표시하고, 우측 원형 게이지로 전체 완독 현황 제공
   - **최근 독서기록**: 내가 작성한 최신 독서일지·문장수집 요약
@@ -48,7 +48,7 @@
 - **스타일·UI**: Tailwind CSS, Lucide React, Three.js (첫 진입 WebGL 셰이더 배경)
 - **백엔드·인증**: Supabase (`@supabase/supabase-js`, `@supabase/ssr`), Google OAuth · 이메일 로그인
 - **외부 API**:
-  - 도서 검색 (운영자 제공): Kakao 책 검색 REST API, 국립중앙도서관(NL) 서지정보 API
+  - 도서 검색 (운영자 제공): 도서관 정보나루 Open API(`srchBooks`·`srchDtlList`), 국립중앙도서관(NL) 서지정보 API
   - AI·OCR (사용자 브라우저 키 연동): Google Gemini API (`gemini-3.5-flash-lite`)
 
 ---
@@ -70,7 +70,7 @@ Supabase 프로젝트의 **SQL Editor**에서 [`docs/schema.sql`](docs/schema.sq
 | :--- | :---: | :--- |
 | `NEXT_PUBLIC_SUPABASE_URL` | **필수** | Supabase 프로젝트 URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **필수** | Supabase 공개 Anon Key |
-| `KAKAO_REST_API_KEY` | **필수** | 운영자가 제공하는 카카오 도서 검색 REST API 키 |
+| `DATA4LIBRARY_API_KEY` | **필수** | 운영자가 제공하는 도서관 정보나루 Open API 키 (`srchBooks`·`srchDtlList`) |
 | `NL_API_KEY` | 선택(권장) | 국립중앙도서관 서지정보 API 키 (총 쪽수 자동 연동용) |
 
 > 참고: AI 기능과 사진 OCR은 사용자가 브라우저에 직접 입력한 Gemini 무료 API 키로 동작하므로 서버 환경변수에 AI 키를 등록하지 않아도 됩니다.
@@ -98,7 +98,7 @@ booktuning-web/
 │  │  ├─ privacy/         # 개인정보처리방침 (/privacy)
 │  │  ├─ terms/           # 이용약관 (/terms)
 │  │  └─ api/
-│  │     ├─ books/search/ # 카카오+NL 도서 검색 및 연결 상태 확인
+│  │     ├─ books/search/ # 정보나루+NL 도서 검색 및 연결 상태 확인
 │  │     ├─ ai/           # sentiment · book-report · analytics
 │  │     └─ ocr/          # 책 사진 문자 인식 (Gemini Vision)
 │  ├─ components/         # HomeTab, LibraryDockTab, DexTab, ReadingCalendarCard, GeminiKeyModal 등

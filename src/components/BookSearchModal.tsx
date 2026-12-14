@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 import { Search, X, Loader2, BookPlus, BookOpen, Check } from 'lucide-react';
-import type { KakaoBookItem, BookStatus } from '@/types/database';
+import type { BookSearchItem, BookStatus } from '@/types/database';
 
 interface BookSearchModalProps {
   isOpen: boolean;
@@ -25,12 +24,12 @@ export default function BookSearchModal({
 }: BookSearchModalProps) {
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [results, setResults] = useState<KakaoBookItem[]>([]);
+  const [results, setResults] = useState<BookSearchItem[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<BookStatus>('READING');
   
   // 선택한 책의 쪽수 입력을 위한 상태
-  const [selectedItemForAdd, setSelectedItemForAdd] = useState<KakaoBookItem | null>(null);
+  const [selectedItemForAdd, setSelectedItemForAdd] = useState<BookSearchItem | null>(null);
   const [inputTotalPages, setInputTotalPages] = useState('250');
 
   if (!isOpen) return null;
@@ -59,9 +58,9 @@ export default function BookSearchModal({
     }
   };
 
-  const handleOpenAddConfirm = (item: KakaoBookItem) => {
+  const handleOpenAddConfirm = (item: BookSearchItem) => {
     setSelectedItemForAdd(item);
-    setInputTotalPages('250'); // 기본 추천 쪽수
+    setInputTotalPages(item.total_pages && item.total_pages > 0 ? String(item.total_pages) : '250');
   };
 
   const handleConfirmAdd = () => {
@@ -191,7 +190,7 @@ export default function BookSearchModal({
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center text-neutral-400 gap-2">
               <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
-              <span className="text-xs">카카오에서 책을 찾는 중...</span>
+              <span className="text-xs">도서관 정보나루에서 책을 찾는 중...</span>
             </div>
           ) : results.length > 0 ? (
             results.map((item, idx) => (
@@ -199,12 +198,10 @@ export default function BookSearchModal({
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative w-12 h-16 rounded-lg overflow-hidden shadow-xs bg-neutral-100 flex-shrink-0 border border-black/5">
                     {item.thumbnail ? (
-                      <Image
+                      <img
                         src={item.thumbnail}
                         alt={item.title}
-                        fill
-                        sizes="48px"
-                        className="object-cover"
+                        className="w-full h-full object-cover"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-amber-50 text-amber-800">
