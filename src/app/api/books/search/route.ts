@@ -157,11 +157,14 @@ export async function GET(request: Request) {
   const d4lKey = process.env.DATA4LIBRARY_API_KEY?.trim();
   const nlKey = process.env.NL_API_KEY?.trim();
 
-  // 0. API 연결 상태 확인 (키 원문 노출 없이 연결 여부만 반환)
+  // 0. API 연결 상태 확인 (키 원문 노출 없이 연결 여부만 반환, 캐시 금지)
   if (action === 'status') {
     const data4libraryConnected = Boolean(d4lKey && !d4lKey.includes('your_data4library'));
     const nlConnected = Boolean(nlKey && !nlKey.includes('your_nl'));
-    return NextResponse.json({ ok: true, data4libraryConnected, nlConnected });
+    return NextResponse.json(
+      { ok: true, data4libraryConnected, nlConnected },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   }
 
   // 1. 단일 도서 쪽수만 국립중앙도서관에서 재조회
@@ -199,21 +202,39 @@ export async function GET(request: Request) {
       }
 
       if (rawDocs.length === 0) {
-        const searchUrl = `${DATA4LIBRARY_BASE}/srchBooks?authKey=${encodeURIComponent(d4lKey)}&keyword=${encodeURIComponent(trimmedQuery)}&pageNo=1&pageSize=12&format=json`;
-        const response = await fetch(searchUrl, { signal: AbortSignal.timeout(10000) });
+        // 정보나루 srchBooks는 keyword 대신 title/author 파라미터로 조회해야 정확한 제목·저자 검색이 동작함
+        const fetchByParam = async (paramName: 'title' | 'author', size: number) => {
+          const searchUrl = `${DATA4LIBRARY_BASE}/srchBooks?authKey=${encodeURIComponent(d4lKey)}&${paramName}=${encodeURIComponent(trimmedQuery)}&pageNo=1&pageSize=${size}&format=json`;
+          const response = await fetch(searchUrl, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!response.ok) {
+            throw new Error(`도서관 정보나루 API 응답 오류: ${response.status}`);
+          }
+          const data = await response.json();
+          const errorMsg = data?.response?.error;
+          if (errorMsg) {
+            throw new Error(`도서관 정보나루 오류: ${errorMsg}`);
+          }
+          const docs = Array.isArray(data?.response?.docs) ? data.response.docs : [];
+          return docs.map((entry: any) => entry?.doc || entry).filter(Boolean);
+        };
 
-        if (!response.ok) {
-          throw new Error(`도서관 정보나루 API 응답 오류: ${response.status}`);
+        const [titleDocs, authorDocs] = await Promise.all([
+          fetchByParam('title', 10),
+          fetchByParam('author', 5).catch(() => []),
+        ]);
+
+        const seen = new Set<string>();
+        for (const doc of [...titleDocs, ...authorDocs]) {
+          const key = String(doc.isbn13 || `${doc.bookname}-${doc.authors}`).trim();
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            rawDocs.push(doc);
+          }
         }
-
-        const data = await response.json();
-        const errorMsg = data?.response?.error;
-        if (errorMsg) {
-          throw new Error(`도서관 정보나루 오류: ${errorMsg}`);
-        }
-
-        const docs = Array.isArray(data?.response?.docs) ? data.response.docs : [];
-        rawDocs = docs.map((entry: any) => entry?.doc || entry).filter(Boolean);
+        rawDocs = rawDocs.slice(0, 12);
       }
 
       const enrichedBooks = await Promise.all(

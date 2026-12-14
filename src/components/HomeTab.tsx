@@ -45,7 +45,7 @@ export default function HomeTab({
     const onKeyChanged = () => setHasUserGeminiKey(Boolean(getUserGeminiKey()));
     window.addEventListener('booktuning-gemini-key-changed', onKeyChanged);
 
-    fetch('/api/books/search?action=status')
+    fetch('/api/books/search?action=status', { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
         if (data?.ok) {
@@ -76,6 +76,12 @@ export default function HomeTab({
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || '도서 검색에 실패했습니다.');
+      }
+      if (data.sourceEngine === 'data4library+nl') {
+        setApiStatus((prev) => ({
+          data4libraryConnected: true,
+          nlConnected: prev?.nlConnected ?? false,
+        }));
       }
       setSearchResults(data.documents || data.books || []);
     } catch (err) {
