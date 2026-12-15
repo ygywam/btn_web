@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Loader2, Plus, Search } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { BookOpen, ChevronLeft, ChevronRight, Plus, Search, RotateCcw } from 'lucide-react';
 import LibraryStatsBar from '@/components/LibraryStatsBar';
 import BookCard from '@/components/BookCard';
+import { getBookProgressPercent } from '@/lib/readingStats';
 import type { StatsDetailType } from '@/components/StatsDetailModal';
 import type { Book, BookStatus } from '@/types/database';
 
@@ -20,6 +21,9 @@ interface LibraryDockTabProps {
   onUpdateStatus: (bookId: string, newStatus: BookStatus) => void;
   onSelectForPost: (book: Book) => void;
   onOpenReport: (book: Book) => void;
+  onOpenDetail: (book: Book) => void;
+  onEditBook: (book: Book) => void;
+  onDeleteBook: (book: Book) => void;
 }
 
 /**
@@ -38,7 +42,12 @@ export default function LibraryDockTab({
   onUpdateStatus,
   onSelectForPost,
   onOpenReport,
+  onOpenDetail,
+  onEditBook,
+  onDeleteBook,
 }: LibraryDockTabProps) {
+  const searchId = useId();
+  const sortId = useId();
   const [statusFilter, setStatusFilter] = useState<BookStatus | 'ALL'>('ALL');
   const [sortBy, setSortBy] = useState<'latest' | 'progress' | 'title'>('latest');
   const [keyword, setKeyword] = useState('');
@@ -63,9 +72,7 @@ export default function LibraryDockTab({
       })
       .sort((a, b) => {
         if (sortBy === 'progress') {
-          const pctA = a.total_pages > 0 ? a.current_page / a.total_pages : 0;
-          const pctB = b.total_pages > 0 ? b.current_page / b.total_pages : 0;
-          return pctB - pctA;
+          return getBookProgressPercent(b) - getBookProgressPercent(a);
         }
         if (sortBy === 'title') return a.title.localeCompare(b.title);
         return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -120,6 +127,7 @@ export default function LibraryDockTab({
   };
 
   const focusedBook = hoveredIdx !== null ? displayedBooks[hoveredIdx] : null;
+  const hasActiveSearch = keyword.trim().length > 0;
 
   return (
     <div className="space-y-6">
@@ -136,7 +144,7 @@ export default function LibraryDockTab({
         className="bg-white border border-[#E8E3D5] rounded-3xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {(['ALL', 'READING', 'COMPLETED', 'WISH'] as const).map((st) => (
+          {(['ALL', 'READING', 'COMPLETED', 'WISH', 'HOLD'] as const).map((st) => (
             <button
               key={st}
               type="button"
@@ -153,23 +161,35 @@ export default function LibraryDockTab({
                 ? '📖 읽는 중'
                 : st === 'COMPLETED'
                 ? '✅ 완독'
-                : '⭐ 읽고 싶은'}
+                : st === 'WISH'
+                ? '⭐ 읽고 싶은'
+                : '⏸ 보류'}
             </button>
           ))}
         </div>
 
         <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
-          <div className="relative flex-1 sm:w-48">
-            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="서재 내 검색"
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#FAF8F0] border border-[#E8E3D5] text-xs text-neutral-800 focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-            />
+          <div className="flex items-center gap-1.5 flex-1 sm:w-64">
+            <label htmlFor={searchId} className="text-[11px] font-bold text-neutral-600 whitespace-nowrap">
+              서재 검색
+            </label>
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id={searchId}
+                type="text"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="제목·저자 입력"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#FAF8F0] border border-[#E8E3D5] text-xs text-neutral-800 focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+              />
+            </div>
           </div>
+          <label htmlFor={sortId} className="sr-only">
+            도서 정렬 기준
+          </label>
           <select
+            id={sortId}
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'latest' | 'progress' | 'title')}
             className="px-2.5 py-1.5 rounded-xl bg-[#FAF8F0] border border-[#E8E3D5] text-xs font-semibold text-neutral-700 focus:outline-none"
@@ -183,16 +203,16 @@ export default function LibraryDockTab({
       </div>
 
       {/* macOS Dock 스타일 가로 책장 캐러셀 */}
-      {displayedBooks.length > 0 && (
+      {!isDataLoading && displayedBooks.length > 0 && (
         <section
           ref={shellRef}
           className="relative bg-gradient-to-b from-white to-[#FAF6EE] border border-[#E8E3D5] rounded-3xl p-4 sm:p-5 shadow-sm overflow-hidden"
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-neutral-700">
-              📚 내 책장 프리뷰 {focusedBook ? `· 《${focusedBook.title}》` : '(마우스 휠·드래그로 넘겨보세요)'}
+          <div className="flex items-center justify-between mb-2 gap-2">
+            <span className="text-xs font-bold text-neutral-700 truncate">
+              📚 내 책장 프리뷰 {focusedBook ? `· 《${focusedBook.title}》` : '(표지를 누르면 책 상세를 볼 수 있어요)'}
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => scrollByStep(-1)}
@@ -224,10 +244,7 @@ export default function LibraryDockTab({
             className="flex items-end gap-4 overflow-x-auto pt-6 pb-3 px-2 no-scrollbar cursor-grab active:cursor-grabbing select-none"
           >
             {displayedBooks.map((book, idx) => {
-              const pct =
-                book.total_pages > 0
-                  ? Math.min(100, Math.round(((book.current_page || 0) / book.total_pages) * 100))
-                  : 0;
+              const pct = getBookProgressPercent(book);
               return (
                 <button
                   key={book.id}
@@ -236,8 +253,9 @@ export default function LibraryDockTab({
                   onMouseEnter={() => setHoveredIdx(idx)}
                   onClick={() => {
                     if (dragRef.current.moved) return;
-                    onSelectForPost(book);
+                    onOpenDetail(book);
                   }}
+                  aria-label={`${book.title} 상세 보기 (진도율 ${pct}%)`}
                   className="flex-shrink-0 w-24 sm:w-28 text-left transition-all duration-200 origin-bottom"
                 >
                   <div className="relative aspect-[3/4] w-full rounded-xl overflow-hidden shadow-md border border-black/5 bg-amber-50">
@@ -267,9 +285,24 @@ export default function LibraryDockTab({
 
       {/* 책 카드 상세 관리 그리드 */}
       {isDataLoading ? (
-        <div className="py-16 flex flex-col items-center justify-center bg-white border border-[#E8E3D5] rounded-3xl gap-2 text-neutral-500">
-          <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
-          <span className="text-xs">클라우드 서재를 불러오는 중...</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="h-56 rounded-2xl bg-white border border-[#E8E3D5] p-5 space-y-3 animate-pulse"
+            >
+              <div className="h-4 w-20 bg-neutral-200 rounded-full" />
+              <div className="flex gap-3">
+                <div className="w-20 h-28 bg-neutral-200 rounded-xl" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-3/4 bg-neutral-200 rounded" />
+                  <div className="h-3 w-1/2 bg-neutral-100 rounded" />
+                  <div className="h-7 w-full bg-neutral-100 rounded-lg mt-4" />
+                </div>
+              </div>
+              <div className="h-2 w-full bg-neutral-100 rounded-full" />
+            </div>
+          ))}
         </div>
       ) : displayedBooks.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
@@ -282,19 +315,22 @@ export default function LibraryDockTab({
                 onUpdateStatus={onUpdateStatus}
                 onSelectForPost={onSelectForPost}
                 onOpenReport={onOpenReport}
+                onOpenDetail={onOpenDetail}
+                onEditBook={onEditBook}
+                onDeleteBook={onDeleteBook}
               />
             </div>
           ))}
         </div>
-      ) : (
+      ) : books.length === 0 ? (
         <div
           data-tour="library-shelf"
           className="py-16 text-center bg-white border border-[#E8E3D5] rounded-3xl p-6"
         >
           <BookOpen className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
-          <h3 className="font-bold text-base text-neutral-800 mb-1">표시할 책이 없습니다.</h3>
+          <h3 className="font-bold text-base text-neutral-800 mb-1">아직 서재에 등록된 책이 없습니다.</h3>
           <p className="text-xs text-neutral-500 max-w-sm mx-auto mb-4">
-            홈 검색창이나 직접 등록 버튼으로 책을 추가해 보세요.
+            홈 검색창이나 직접 등록 버튼으로 첫 책을 서재에 담아 보세요.
           </p>
           <button
             type="button"
@@ -303,6 +339,43 @@ export default function LibraryDockTab({
           >
             <Plus className="w-4 h-4" />
             새 도서 직접 등록하기
+          </button>
+        </div>
+      ) : hasActiveSearch ? (
+        <div
+          data-tour="library-shelf"
+          className="py-14 text-center bg-white border border-[#E8E3D5] rounded-3xl p-6 space-y-3"
+        >
+          <Search className="w-10 h-10 text-neutral-300 mx-auto" />
+          <h3 className="font-bold text-base text-neutral-800">검색 결과가 없습니다.</h3>
+          <p className="text-xs text-neutral-500">
+            &ldquo;{keyword.trim()}&rdquo;에 해당하는 책이 현재 필터에 없습니다. 검색어를 지워보세요.
+          </p>
+          <button
+            type="button"
+            onClick={() => setKeyword('')}
+            className="touch-target px-4 py-2 text-xs font-bold text-neutral-800 bg-[#FAF8F0] border border-[#E8E3D5] hover:border-amber-400 rounded-xl inline-flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>검색어 지우기</span>
+          </button>
+        </div>
+      ) : (
+        <div
+          data-tour="library-shelf"
+          className="py-14 text-center bg-white border border-[#E8E3D5] rounded-3xl p-6 space-y-3"
+        >
+          <BookOpen className="w-10 h-10 text-neutral-300 mx-auto" />
+          <h3 className="font-bold text-base text-neutral-800">선택한 상태의 책이 없습니다.</h3>
+          <p className="text-xs text-neutral-500">
+            다른 독서 상태 탭을 누르거나 전체 책 목록으로 돌아가 보세요.
+          </p>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('ALL')}
+            className="touch-target px-4 py-2 text-xs font-bold text-white bg-[#2d6a4f] hover:bg-[#1b4332] rounded-xl inline-flex items-center gap-1.5"
+          >
+            <span>전체 책 보기</span>
           </button>
         </div>
       )}

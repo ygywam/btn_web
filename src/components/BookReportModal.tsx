@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { X, Sparkles, BookOpen, Quote, FileText, Loader2, Copy, Check, Globe } from 'lucide-react';
-import { buildAiRequestHeaders } from '@/lib/userGeminiKey';
+import { X, Sparkles, BookOpen, Quote, FileText, Loader2, Copy, Check, Globe, KeyRound } from 'lucide-react';
+import { buildAiRequestHeaders, getUserGeminiKey } from '@/lib/userGeminiKey';
 import type { Book, Post } from '@/types/database';
 
 interface BookReportModalProps {
@@ -12,6 +12,7 @@ interface BookReportModalProps {
   book: Book | null;
   posts: Post[];
   onShareToFeed?: (content: string, bookId: string) => void;
+  onOpenGeminiKey?: () => void;
 }
 
 export default function BookReportModal({
@@ -20,16 +21,19 @@ export default function BookReportModal({
   book,
   posts,
   onShareToFeed,
+  onOpenGeminiKey,
 }: BookReportModalProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [reportContent, setReportContent] = useState<string>('');
   const [reportError, setReportError] = useState<string | null>(null);
+  const [needsGeminiKey, setNeedsGeminiKey] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [isShared, setIsShared] = useState(false);
 
   // 다른 책을 열거나 모달을 닫을 때 이전 오류 및 감상문 상태 초기화
   useEffect(() => {
     setReportError(null);
+    setNeedsGeminiKey(false);
     setReportContent('');
     setIsShared(false);
     setIsCopied(false);
@@ -46,6 +50,7 @@ export default function BookReportModal({
   const handleGenerateReport = async () => {
     setIsGenerating(true);
     setReportError(null);
+    setNeedsGeminiKey(false);
     try {
       const res = await fetch('/api/ai/book-report', {
         method: 'POST',
@@ -58,7 +63,14 @@ export default function BookReportModal({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || '종합 감상문 생성에 실패했습니다.');
+        if (data.needsUserKey || res.status === 401 || !getUserGeminiKey()) {
+          setNeedsGeminiKey(true);
+        }
+        throw new Error(
+          data.needsUserKey
+            ? 'AI 기능을 쓰려면 Gemini API 키 설정에서 개인 키를 입력해 주세요.'
+            : data.error || '종합 감상문 생성에 실패했습니다.'
+        );
       }
       if (!data.content) {
         throw new Error('AI가 빈 감상문을 반환했습니다. 다시 시도해 주세요.');
@@ -203,9 +215,23 @@ export default function BookReportModal({
               {reportError && (
                 <div
                   role="alert"
-                  className="text-left p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 leading-relaxed"
+                  className={`text-left p-3.5 rounded-xl border text-xs leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                    needsGeminiKey
+                      ? 'bg-amber-50 border-amber-300 text-amber-950'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
                 >
-                  {reportError}
+                  <span>{reportError}</span>
+                  {needsGeminiKey && onOpenGeminiKey && (
+                    <button
+                      type="button"
+                      onClick={onOpenGeminiKey}
+                      className="touch-target px-3 py-1.5 rounded-lg bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold text-xs inline-flex items-center gap-1.5 flex-shrink-0"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Gemini API 키 설정</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

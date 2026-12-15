@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Search, X, Loader2, BookPlus, BookOpen, Check } from 'lucide-react';
+import { Search, X, Loader2, BookPlus, BookOpen, Check, PenLine } from 'lucide-react';
+import type { ManualBookDraft } from '@/components/ManualBookModal';
 import type { BookSearchItem, BookStatus } from '@/types/database';
 
 interface BookSearchModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenManualModal?: (draft?: ManualBookDraft | null) => void;
   onAddBook: (book: {
     title: string;
     authors: string;
@@ -20,12 +22,14 @@ interface BookSearchModalProps {
 export default function BookSearchModal({
   isOpen,
   onClose,
+  onOpenManualModal,
   onAddBook,
 }: BookSearchModalProps) {
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [results, setResults] = useState<BookSearchItem[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<BookStatus>('READING');
   
   // 선택한 책의 쪽수 입력을 위한 상태
@@ -36,31 +40,51 @@ export default function BookSearchModal({
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
+    const trimmed = query.trim();
+    if (!trimmed || isLoading) return;
 
     setIsLoading(true);
     setHasSearched(true);
+    setSearchError('');
     setSelectedItemForAdd(null);
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+
     try {
-      const res = await fetch(`/api/books/search?query=${encodeURIComponent(query.trim())}`);
-      const data = await res.json();
-      if (data.documents) {
+      const res = await fetch(`/api/books/search?query=${encodeURIComponent(trimmed)}`, {
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || '도서 검색 중 일시적인 오류가 발생했습니다.');
+      }
+      if (Array.isArray(data.documents)) {
         setResults(data.documents);
       } else {
         setResults([]);
       }
     } catch (err) {
       console.error('검색 오류:', err);
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      setSearchError(
+        isAbort
+          ? '도서 검색 응답이 지연되고 있습니다. 직접 등록으로 바로 추가해 보세요.'
+          : err instanceof Error
+          ? err.message
+          : '도서 검색 중 오류가 발생했습니다.'
+      );
       setResults([]);
     } finally {
+      clearTimeout(timer);
       setIsLoading(false);
     }
   };
 
-  const handleOpenAddConfirm = (item: BookSearchItem) => {
+  const handleOpenAddConfirm = (item: BookSearchItem & { totalPages?: number }) => {
     setSelectedItemForAdd(item);
-    setInputTotalPages(item.total_pages && item.total_pages > 0 ? String(item.total_pages) : '250');
+    const pages = item.total_pages || item.totalPages || 0;
+    setInputTotalPages(pages > 0 ? String(pages) : '250');
   };
 
   const handleConfirmAdd = () => {
@@ -107,10 +131,14 @@ export default function BookSearchModal({
 
         {/* 검색 폼 */}
         <div className="p-4 sm:p-5 border-b border-neutral-100 bg-[#FAF8F0]/50">
+          <label htmlFor="book-search-modal-input" className="block text-xs font-bold text-neutral-700 mb-1.5">
+            책 제목 또는 저자 검색
+          </label>
           <form onSubmit={handleSearch} className="flex gap-2">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
               <input
+                id="book-search-modal-input"
                 type="text"
                 placeholder="책 제목 또는 저자명 입력..."
                 value={query}
@@ -228,9 +256,51 @@ export default function BookSearchModal({
                 </button>
               </div>
             ))
+          ) : searchError ? (
+            <div className="py-10 text-center space-y-3">
+              <p className="text-xs font-semibold text-rose-700">{searchError}</p>
+              {onOpenManualModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenManualModal({
+                      title: query.trim(),
+                      authors: '',
+                      publisher: '',
+                      thumbnail_url: '',
+                      total_pages: 0,
+                    });
+                  }}
+                  className="touch-target px-4 py-2 text-xs font-bold text-white bg-[#2d6a4f] hover:bg-[#1b4332] rounded-xl inline-flex items-center gap-1.5"
+                >
+                  <PenLine className="w-3.5 h-3.5" />
+                  <span>&ldquo;{query.trim() || '새 책'}&rdquo; 직접 등록하기</span>
+                </button>
+              )}
+            </div>
           ) : hasSearched ? (
-            <div className="py-12 text-center text-neutral-400 text-xs">
-              검색 결과가 없습니다. 다른 검색어를 입력해 보세요.
+            <div className="py-10 text-center space-y-3 text-neutral-500 text-xs">
+              <p>검색 결과가 없습니다. 다른 검색어를 입력하거나 직접 등록해 보세요.</p>
+              {onOpenManualModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenManualModal({
+                      title: query.trim(),
+                      authors: '',
+                      publisher: '',
+                      thumbnail_url: '',
+                      total_pages: 0,
+                    });
+                  }}
+                  className="touch-target px-4 py-2 text-xs font-bold text-white bg-[#2d6a4f] hover:bg-[#1b4332] rounded-xl inline-flex items-center gap-1.5"
+                >
+                  <PenLine className="w-3.5 h-3.5" />
+                  <span>&ldquo;{query.trim() || '새 책'}&rdquo; 직접 등록하기</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="py-12 text-center text-neutral-400 text-xs">

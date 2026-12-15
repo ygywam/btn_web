@@ -194,7 +194,7 @@ export async function callExaoneChat(options: ExaoneChatOptions): Promise<Exaone
   if (!apiKey) {
     throw new ExaoneApiError(
       503,
-      'EXAONE_API_KEY가 설정되지 않았습니다. Vercel 환경 변수 설정을 확인해 주세요.'
+      'AI 기능을 쓰려면 Gemini API 키 설정에서 개인 키를 입력해 주세요.'
     );
   }
 
@@ -254,7 +254,7 @@ export async function callExaoneChat(options: ExaoneChatOptions): Promise<Exaone
     if (attempt.status === 401 || attempt.status === 403) {
       throw new ExaoneApiError(
         502,
-        'EXAONE API 키 인증에 실패했습니다. Vercel에 등록된 EXAONE_API_KEY 값을 확인해 주세요.'
+        'AI 인증에 실패했습니다. Gemini API 키 설정에서 개인 키를 입력해 주세요.'
       );
     }
     if (attempt.status === 429) {

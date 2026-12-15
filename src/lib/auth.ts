@@ -33,21 +33,62 @@ export function clearProfileStorage(): void {
 }
 
 /**
- * Supabase 오류 객체({ message, code, details }) 및 일반 Error에서 읽기 쉬운 메시지 추출
+ * Supabase 영문 오류·일반 예외를 사용자에게 안전한 한국어 안내 문구로 변환
+ * (서버 내부 오류 원문은 사용자 화면에 그대로 노출하지 않음)
+ */
+export function translateAuthError(err: unknown, fallback: string): string {
+  const raw =
+    err instanceof Error
+      ? err.message
+      : err && typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string'
+      ? String((err as { message?: unknown }).message)
+      : '';
+
+  const lower = raw.toLowerCase();
+
+  if (!raw) return fallback;
+
+  if (lower.includes('invalid login credentials')) {
+    return '이메일 또는 비밀번호가 올바르지 않습니다.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return '이메일 인증이 아직 완료되지 않았습니다. 메일함에서 인증 링크를 확인해 주세요.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already been registered')) {
+    return '이미 가입된 이메일 주소입니다. 로그인 탭에서 로그인해 주세요.';
+  }
+  if (lower.includes('password should be at least') || lower.includes('weak password')) {
+    return '비밀번호는 6자 이상으로 입력해 주세요.';
+  }
+  if (lower.includes('invalid email') || lower.includes('unable to validate email')) {
+    return '올바른 이메일 주소 형식으로 입력해 주세요.';
+  }
+  if (lower.includes('signup is disabled')) {
+    return '현재 신규 회원가입이 일시 중단되었습니다.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('over_email_send_rate_limit')) {
+    return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+  }
+  if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('network')) {
+    return '네트워크 연결이 원활하지 않습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+  }
+  if (lower.includes('jwt') || lower.includes('session') || lower.includes('refresh token')) {
+    return '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.';
+  }
+
+  // 이미 한국어로 작성된 내부 검증 메시지인 경우만 그대로 전달
+  if (/[가-힣]/.test(raw) && !/[a-zA-Z]{6,}/.test(raw)) {
+    return raw;
+  }
+
+  return fallback;
+}
+
+/**
+ * Supabase 오류 객체({ message, code, details }) 및 일반 Error에서 읽기 쉬운 한국어 메시지 추출
  */
 export function extractErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message) {
-    return err.message;
-  }
-  if (err && typeof err === 'object' && 'message' in err) {
-    const e = err as { message?: unknown; code?: unknown };
-    const msg = typeof e.message === 'string' ? e.message : '';
-    const code = typeof e.code === 'string' ? e.code : '';
-    if (msg) {
-      return code ? `${msg} (${code})` : msg;
-    }
-  }
-  return fallback;
+  return translateAuthError(err, fallback);
 }
 
 /**
@@ -269,7 +310,14 @@ export async function signUpWithEmail(
  * 닉네임 저장 및 프로필 확정 (Supabase 연동 시 update/insert 분리 처리로 RLS·충돌 방지)
  */
 export async function saveUserNickname(nickname: string): Promise<Profile> {
-  const cleanNickname = nickname.trim().slice(0, 10);
+  const trimmed = nickname.trim();
+  if (trimmed.length < 2) {
+    throw new Error('닉네임은 2자 이상 입력해 주세요.');
+  }
+  if (trimmed.length > 10) {
+    throw new Error('닉네임은 10자 이하로 입력해 주세요.');
+  }
+  const cleanNickname = trimmed;
   const cached = loadProfileFromStorage();
 
   if (isSupabaseConfigured) {
@@ -296,7 +344,7 @@ export async function saveUserNickname(nickname: string): Promise<Profile> {
       .maybeSingle();
 
     if (selectError) {
-      throw new Error(`프로필 조회 실패: ${extractErrorMessage(selectError, 'DB 확인 필요')}`);
+      throw new Error(translateAuthError(selectError, '프로필 정보를 확인하지 못했습니다.'));
     }
 
     if (existing) {
@@ -308,7 +356,7 @@ export async function saveUserNickname(nickname: string): Promise<Profile> {
         .single();
 
       if (updateError) {
-        throw new Error(`닉네임 수정 실패: ${extractErrorMessage(updateError, '권한 확인 필요')}`);
+        throw new Error(translateAuthError(updateError, '닉네임을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.'));
       }
       saveProfileToStorage(updated as Profile);
       return updated as Profile;
@@ -325,7 +373,7 @@ export async function saveUserNickname(nickname: string): Promise<Profile> {
       .single();
 
     if (insertError) {
-      throw new Error(`프로필 생성 실패: ${extractErrorMessage(insertError, 'DB 확인 필요')}`);
+      throw new Error(translateAuthError(insertError, '프로필을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.'));
     }
     saveProfileToStorage(inserted as Profile);
     return inserted as Profile;
@@ -339,6 +387,26 @@ export async function saveUserNickname(nickname: string): Promise<Profile> {
   };
   saveProfileToStorage(localProfile);
   return localProfile;
+}
+
+/**
+ * 비밀번호 재설정 이메일 발송
+ */
+export async function resetPasswordByEmail(email: string): Promise<void> {
+  const cleanEmail = email.trim();
+  if (!cleanEmail) {
+    throw new Error('이메일 주소를 입력해 주세요.');
+  }
+  if (!isSupabaseConfigured) {
+    return;
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+    redirectTo: `${window.location.origin}/`,
+  });
+  if (error) {
+    throw new Error(translateAuthError(error, '비밀번호 재설정 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.'));
+  }
 }
 
 /**

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import Navbar, { type MainTabId } from '@/components/Navbar';
 import EntryGate from '@/components/EntryGate';
 import SpotlightCoachmark, { type TourStep } from '@/components/SpotlightCoachmark';
@@ -17,37 +17,64 @@ import FeedCard from '@/components/FeedCard';
 import AnalyticsTab from '@/components/AnalyticsTab';
 import BookReportModal from '@/components/BookReportModal';
 import StatsDetailModal, { type StatsDetailType } from '@/components/StatsDetailModal';
-import { Plus, Compass, MessageSquare } from 'lucide-react';
+import BookDetailModal from '@/components/BookDetailModal';
+import PostDetailModal from '@/components/PostDetailModal';
+import ConfirmModal from '@/components/ConfirmModal';
+import ErrorBoundary from '@/components/ErrorBoundary';
+import { Plus, Compass, MessageSquare, Lock, BookOpen } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { saveProfileToStorage } from '@/lib/auth';
 import { getUserGeminiKey } from '@/lib/userGeminiKey';
 import { useBookTuningData } from '@/lib/useBookTuningData';
-import type { Book } from '@/types/database';
+import type { Book, Post } from '@/types/database';
+
+const AUTH_VISITED_STORAGE_KEY = 'booktuning_has_visited_auth';
+
+type FeedScope = 'public' | 'mine';
+type MyPostFilter = 'ALL' | 'QUOTE' | 'PROGRESS' | 'NOTE' | 'PRIVATE' | 'PUBLIC';
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<MainTabId>('home');
+  const [feedScope, setFeedScope] = useState<FeedScope>('public');
+  const [myPostFilter, setMyPostFilter] = useState<MyPostFilter>('ALL');
+  const [entryDefaultMode, setEntryDefaultMode] = useState<'LOGIN' | 'SIGNUP'>('SIGNUP');
 
   // 모달 제어 상태
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isManualOpen, setIsManualOpen] = useState(false);
   const [manualDraft, setManualDraft] = useState<ManualBookDraft | null>(null);
+  const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [isGeminiKeyOpen, setIsGeminiKeyOpen] = useState(false);
   const [hasGeminiKey, setHasGeminiKey] = useState(false);
 
-  useEffect(() => {
-    setHasGeminiKey(Boolean(getUserGeminiKey()));
-    const syncKey = () => setHasGeminiKey(Boolean(getUserGeminiKey()));
-    window.addEventListener('booktuning-gemini-key-changed', syncKey);
-    return () => window.removeEventListener('booktuning-gemini-key-changed', syncKey);
-  }, []);
   const [isAddPostOpen, setIsAddPostOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isNicknameOpen, setIsNicknameOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [forceTour, setForceTour] = useState(false);
   const [selectedBookForPost, setSelectedBookForPost] = useState<string | undefined>();
   const [selectedBookForReport, setSelectedBookForReport] = useState<Book | null>(null);
+  const [detailBookId, setDetailBookId] = useState<string | null>(null);
+  const [detailPostId, setDetailPostId] = useState<string | null>(null);
   const [statsDetailType, setStatsDetailType] = useState<StatsDetailType | null>(null);
+
+  // 확인 모달 상태
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+  const [deleteBookTarget, setDeleteBookTarget] = useState<Book | null>(null);
+  const [deletePostTarget, setDeletePostTarget] = useState<Post | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    setHasGeminiKey(Boolean(getUserGeminiKey()));
+    const syncKey = () => setHasGeminiKey(Boolean(getUserGeminiKey()));
+    window.addEventListener('booktuning-gemini-key-changed', syncKey);
+
+    if (typeof window !== 'undefined' && localStorage.getItem(AUTH_VISITED_STORAGE_KEY)) {
+      setEntryDefaultMode('LOGIN');
+    }
+    return () => window.removeEventListener('booktuning-gemini-key-changed', syncKey);
+  }, []);
 
   const {
     profile,
@@ -61,10 +88,14 @@ export default function HomePage() {
     loadCloudData,
     handleSignOut,
     handleAddBook,
+    handleUpdateBook,
+    handleDeleteBook,
     handleUpdateProgress,
     handleUpdateTotalPages,
     handleUpdateStatus,
     handleAddPost,
+    handleUpdatePost,
+    handleDeletePost,
     handleToggleLike,
     handleLoadComments,
     handleAddComment,
@@ -76,8 +107,30 @@ export default function HomePage() {
   }, []);
 
   // 내 기록과 공개 피드 분리 (타인의 글이 내 통계에 합산되지 않도록 격리)
-  const myPosts = profile ? posts.filter((p) => p.user_id === profile.id) : [];
-  const publicPosts = posts.filter((p) => p.is_public);
+  const myPosts = useMemo(
+    () => (profile ? posts.filter((p) => p.user_id === profile.id) : []),
+    [posts, profile]
+  );
+  const publicPosts = useMemo(() => posts.filter((p) => p.is_public), [posts]);
+
+  const filteredMyPosts = useMemo(() => {
+    return myPosts.filter((p) => {
+      if (myPostFilter === 'ALL') return true;
+      if (myPostFilter === 'PRIVATE') return !p.is_public;
+      if (myPostFilter === 'PUBLIC') return p.is_public;
+      return p.post_type === myPostFilter;
+    });
+  }, [myPosts, myPostFilter]);
+
+  const detailBook = useMemo(
+    () => (detailBookId ? books.find((b) => b.id === detailBookId) || null : null),
+    [books, detailBookId]
+  );
+
+  const detailPost = useMemo(
+    () => (detailPostId ? myPosts.find((p) => p.id === detailPostId) || null : null),
+    [myPosts, detailPostId]
+  );
 
   // 독서 통계 계산 (내 도서 + 내 문장 기준)
   const readingCount = books.filter((b) => b.status === 'READING').length;
@@ -87,8 +140,68 @@ export default function HomePage() {
   ).length;
 
   const openManualBookModal = (draft?: ManualBookDraft | null) => {
+    setEditingBook(null);
     setManualDraft(draft ?? null);
     setIsManualOpen(true);
+  };
+
+  const openEditBookModal = (book: Book) => {
+    setManualDraft(null);
+    setEditingBook(book);
+    setIsManualOpen(true);
+  };
+
+  const openCreatePostModal = (bookId?: string) => {
+    setEditingPost(null);
+    setSelectedBookForPost(bookId);
+    setIsAddPostOpen(true);
+  };
+
+  const openEditPostModal = (post: Post) => {
+    setSelectedBookForPost(undefined);
+    setEditingPost(post);
+    setIsAddPostOpen(true);
+  };
+
+  const handleAuthSuccess = (p: NonNullable<typeof profile>) => {
+    saveProfileToStorage(p);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(AUTH_VISITED_STORAGE_KEY, '1');
+    }
+    setProfile(p);
+  };
+
+  const handleConfirmSignOut = async () => {
+    await handleSignOut();
+    setEntryDefaultMode('LOGIN');
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(AUTH_VISITED_STORAGE_KEY, '1');
+    }
+    setIsLogoutConfirmOpen(false);
+  };
+
+  const handleConfirmDeleteBook = async () => {
+    if (!deleteBookTarget) return;
+    setIsDeleting(true);
+    try {
+      await handleDeleteBook(deleteBookTarget.id);
+      if (detailBookId === deleteBookTarget.id) setDetailBookId(null);
+      setDeleteBookTarget(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleConfirmDeletePost = async () => {
+    if (!deletePostTarget) return;
+    setIsDeleting(true);
+    try {
+      await handleDeletePost(deletePostTarget.id);
+      if (detailPostId === deletePostTarget.id) setDetailPostId(null);
+      setDeletePostTarget(null);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   if (!isLoaded) {
@@ -102,10 +215,8 @@ export default function HomePage() {
   if (!profile) {
     return (
       <EntryGate
-        onSuccess={(p) => {
-          saveProfileToStorage(p);
-          setProfile(p);
-        }}
+        defaultMode={entryDefaultMode}
+        onSuccess={handleAuthSuccess}
       />
     );
   }
@@ -117,13 +228,11 @@ export default function HomePage() {
         onTabChange={setActiveTab}
         libraryCount={books.length}
         dexCount={completedCount}
+        isInitialLoading={isDataLoading}
         hasGeminiKey={hasGeminiKey}
         onOpenGeminiKey={() => setIsGeminiKeyOpen(true)}
         onOpenSearch={() => setIsSearchOpen(true)}
-        onOpenNewPost={() => {
-          setSelectedBookForPost(undefined);
-          setIsAddPostOpen(true);
-        }}
+        onOpenNewPost={() => openCreatePostModal(undefined)}
         onOpenTour={() => {
           setActiveTab('home');
           setForceTour(true);
@@ -131,7 +240,7 @@ export default function HomePage() {
         onOpenAuth={() => setIsAuthOpen(true)}
         onOpenNickname={() => setIsNicknameOpen(true)}
         profile={profile}
-        onSignOut={handleSignOut}
+        onSignOut={() => setIsLogoutConfirmOpen(true)}
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
@@ -165,12 +274,18 @@ export default function HomePage() {
             isLoading={isDataLoading}
             onOpenManualModal={openManualBookModal}
             onOpenGeminiModal={() => setIsGeminiKeyOpen(true)}
-            onSelectBookForPost={(bookId) => {
-              setSelectedBookForPost(bookId);
-              setIsAddPostOpen(true);
-            }}
+            onSelectBookForPost={(bookId) => openCreatePostModal(bookId)}
+            onOpenBookDetail={(book) => setDetailBookId(book.id)}
+            onOpenPostDetail={(post) => setDetailPostId(post.id)}
             onGoToLibrary={() => setActiveTab('library')}
-            onGoToFeed={() => setActiveTab('feed')}
+            onGoToMyRecords={() => {
+              setFeedScope('mine');
+              setActiveTab('feed');
+            }}
+            onGoToFeed={() => {
+              setFeedScope('public');
+              setActiveTab('feed');
+            }}
           />
         )}
 
@@ -187,34 +302,144 @@ export default function HomePage() {
             onUpdateProgress={handleUpdateProgress}
             onUpdateTotalPages={handleUpdateTotalPages}
             onUpdateStatus={handleUpdateStatus}
-            onSelectForPost={(selected) => {
-              setSelectedBookForPost(selected.id);
-              setIsAddPostOpen(true);
-            }}
+            onSelectForPost={(selected) => openCreatePostModal(selected.id)}
             onOpenReport={(selected) => {
               setSelectedBookForReport(selected);
               setIsReportOpen(true);
             }}
+            onOpenDetail={(selected) => setDetailBookId(selected.id)}
+            onEditBook={openEditBookModal}
+            onDeleteBook={(selected) => setDeleteBookTarget(selected)}
           />
         )}
 
-        {/* 탭 2: 공개 피드 */}
+        {/* 탭 3: 피드 (내 기록 전체 목록 / 공개 피드 전환) */}
         {activeTab === 'feed' && (
-          <div className="max-w-2xl mx-auto space-y-6">
+          <div className="max-w-2xl mx-auto space-y-5">
             <div
               data-tour="feed-section"
-              className="flex items-center justify-between pb-2 border-b border-neutral-200"
+              className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-200"
             >
               <div className="flex items-center gap-2">
-                <Compass className="w-5 h-5 text-amber-600" />
+                {feedScope === 'mine' ? (
+                  <BookOpen className="w-5 h-5 text-[#2d6a4f]" />
+                ) : (
+                  <Compass className="w-5 h-5 text-amber-600" />
+                )}
                 <h2 className="font-bold text-base sm:text-lg text-neutral-900">
-                  공개 피드 타임라인
+                  {feedScope === 'mine' ? '내 독서 기록 전체보기' : '공개 피드 타임라인'}
                 </h2>
               </div>
-              <span className="text-xs text-neutral-500">이웃 독서가들의 문장과 단상</span>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EFE9D9]/80">
+                <button
+                  type="button"
+                  onClick={() => setFeedScope('mine')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    feedScope === 'mine'
+                      ? 'bg-[#2d6a4f] text-white shadow-xs'
+                      : 'text-neutral-600 hover:text-neutral-900'
+                  }`}
+                >
+                  내 기록 ({isDataLoading ? '·' : myPosts.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFeedScope('public')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    feedScope === 'public'
+                      ? 'bg-[#2d6a4f] text-white shadow-xs'
+                      : 'text-neutral-600 hover:text-neutral-900'
+                  }`}
+                >
+                  공개 피드 ({isDataLoading ? '·' : publicPosts.length})
+                </button>
+              </div>
             </div>
 
-            {publicPosts.length > 0 ? (
+            {feedScope === 'mine' && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    { id: 'ALL', label: `전체 (${myPosts.length})` },
+                    { id: 'QUOTE', label: '📜 문장수집' },
+                    { id: 'PROGRESS', label: '📖 진도기록' },
+                    { id: 'NOTE', label: '📝 자유단상' },
+                    { id: 'PRIVATE', label: '🔒 비공개' },
+                    { id: 'PUBLIC', label: '🌐 공개' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setMyPostFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                      myPostFilter === tab.id
+                        ? 'bg-amber-500 text-slate-950 font-bold shadow-2xs'
+                        : 'bg-white border border-[#E8E3D5] text-neutral-600 hover:text-neutral-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isDataLoading ? (
+              <div className="space-y-4">
+                {[0, 1].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-44 rounded-2xl bg-white border border-[#E8E3D5] p-5 space-y-3 animate-pulse"
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="w-9 h-9 rounded-full bg-neutral-200" />
+                      <div className="space-y-1.5">
+                        <div className="h-3 w-24 bg-neutral-200 rounded" />
+                        <div className="h-2.5 w-16 bg-neutral-100 rounded" />
+                      </div>
+                    </div>
+                    <div className="h-16 rounded-xl bg-neutral-100" />
+                  </div>
+                ))}
+              </div>
+            ) : feedScope === 'mine' ? (
+              filteredMyPosts.length > 0 ? (
+                <div className="space-y-4">
+                  {filteredMyPosts.map((post) => (
+                    <FeedCard
+                      key={post.id}
+                      post={post}
+                      currentUserId={profile?.id}
+                      showVisibilityBadge={true}
+                      onToggleLike={handleToggleLike}
+                      onLoadComments={handleLoadComments}
+                      onAddComment={handleAddComment}
+                      onDeleteComment={handleDeleteComment}
+                      onEditPost={openEditPostModal}
+                      onDeletePost={(p) => setDeletePostTarget(p)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="py-16 text-center bg-white border border-[#E8E3D5] rounded-3xl p-6">
+                  <Lock className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
+                  <h3 className="font-bold text-base text-neutral-800 mb-1">
+                    {myPosts.length === 0 ? '아직 작성한 내 기록이 없습니다.' : '조건에 맞는 내 기록이 없습니다.'}
+                  </h3>
+                  <p className="text-xs text-neutral-500 max-w-sm mx-auto mb-4">
+                    인상 깊은 문장이나 독서 메모를 남기면 이곳에서 모아보고 수정·삭제할 수 있습니다.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openCreatePostModal(undefined)}
+                    className="touch-target px-4 py-2.5 text-xs font-bold text-slate-950 bg-amber-500 hover:bg-amber-400 active:scale-95 rounded-xl shadow-sm transition-all inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />첫 기록 남기기
+                  </button>
+                </div>
+              )
+            ) : publicPosts.length > 0 ? (
               <div className="space-y-4">
                 {publicPosts.map((post) => (
                   <FeedCard
@@ -225,6 +450,8 @@ export default function HomePage() {
                     onLoadComments={handleLoadComments}
                     onAddComment={handleAddComment}
                     onDeleteComment={handleDeleteComment}
+                    onEditPost={openEditPostModal}
+                    onDeletePost={(p) => setDeletePostTarget(p)}
                   />
                 ))}
               </div>
@@ -238,10 +465,8 @@ export default function HomePage() {
                   책을 읽고 감명 깊었던 문장이나 단상을 전체 공개로 남겨보세요.
                 </p>
                 <button
-                  onClick={() => {
-                    setSelectedBookForPost(undefined);
-                    setIsAddPostOpen(true);
-                  }}
+                  type="button"
+                  onClick={() => openCreatePostModal(undefined)}
                   className="touch-target px-4 py-2.5 text-xs font-bold text-slate-950 bg-amber-500 hover:bg-amber-400 active:scale-95 rounded-xl shadow-sm transition-all inline-flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />첫 기록 남기기
@@ -255,6 +480,7 @@ export default function HomePage() {
         {activeTab === 'dex' && (
           <DexTab
             books={books}
+            isLoading={isDataLoading}
             onOpenReport={(selected) => {
               setSelectedBookForReport(selected);
               setIsReportOpen(true);
@@ -267,8 +493,10 @@ export default function HomePage() {
           <AnalyticsTab
             books={books}
             posts={myPosts}
+            isLoading={isDataLoading}
             onSearchBook={() => setIsSearchOpen(true)}
             onSelectStat={(type) => setStatsDetailType(type)}
+            onOpenGeminiKey={() => setIsGeminiKeyOpen(true)}
           />
         )}
 
@@ -299,14 +527,20 @@ export default function HomePage() {
       <BookSearchModal
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
+        onOpenManualModal={openManualBookModal}
         onAddBook={handleAddBook}
       />
 
       <ManualBookModal
         isOpen={isManualOpen}
         initialDraft={manualDraft}
-        onClose={() => setIsManualOpen(false)}
+        editingBook={editingBook}
+        onClose={() => {
+          setIsManualOpen(false);
+          setEditingBook(null);
+        }}
         onSubmit={handleAddBook}
+        onUpdate={handleUpdateBook}
       />
 
       <GeminiKeyModal
@@ -316,34 +550,43 @@ export default function HomePage() {
 
       <AddPostModal
         isOpen={isAddPostOpen}
-        onClose={() => setIsAddPostOpen(false)}
+        onClose={() => {
+          setIsAddPostOpen(false);
+          setEditingPost(null);
+        }}
         books={books}
         selectedBookId={selectedBookForPost}
+        editingPost={editingPost}
         onSubmit={handleAddPost}
+        onUpdate={handleUpdatePost}
+        onOpenGeminiKey={() => setIsGeminiKeyOpen(true)}
       />
 
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
-        onSuccess={(p) => {
-          saveProfileToStorage(p);
-          setProfile(p);
-        }}
+        onSuccess={handleAuthSuccess}
       />
 
-      <NicknameModal
-        isOpen={isNicknameOpen}
-        onClose={() => setIsNicknameOpen(false)}
-        currentProfile={profile}
-        onSaved={(updated) => {
-          setProfile(updated);
-          setPosts((prev) =>
-            prev.map((post) =>
-              post.user_id === updated.id ? { ...post, profiles: updated } : post
-            )
-          );
-        }}
-      />
+      <ErrorBoundary
+        fallbackTitle="닉네임 변경 화면을 여는 중 오류가 발생했습니다."
+        onReset={() => setIsNicknameOpen(false)}
+      >
+        <NicknameModal
+          isOpen={isNicknameOpen}
+          onClose={() => setIsNicknameOpen(false)}
+          currentProfile={profile}
+          onSaved={(updated) => {
+            saveProfileToStorage(updated);
+            setProfile(updated);
+            setPosts((prev) =>
+              prev.map((post) =>
+                post.user_id === updated.id ? { ...post, profiles: updated } : post
+              )
+            );
+          }}
+        />
+      </ErrorBoundary>
 
       <BookReportModal
         isOpen={isReportOpen}
@@ -353,6 +596,7 @@ export default function HomePage() {
         onShareToFeed={(content, bookId) =>
           handleAddPost({ book_id: bookId, post_type: 'NOTE', content, is_public: true })
         }
+        onOpenGeminiKey={() => setIsGeminiKeyOpen(true)}
       />
 
       <StatsDetailModal
@@ -364,10 +608,69 @@ export default function HomePage() {
           setSelectedBookForReport(book);
           setIsReportOpen(true);
         }}
-        onSelectForPost={(book) => {
-          setSelectedBookForPost(book.id);
-          setIsAddPostOpen(true);
+        onSelectForPost={(book) => openCreatePostModal(book.id)}
+      />
+
+      <BookDetailModal
+        book={detailBook}
+        posts={myPosts}
+        onClose={() => setDetailBookId(null)}
+        onUpdateProgress={handleUpdateProgress}
+        onUpdateStatus={handleUpdateStatus}
+        onSelectForPost={(book) => openCreatePostModal(book.id)}
+        onOpenReport={(book) => {
+          setSelectedBookForReport(book);
+          setIsReportOpen(true);
         }}
+        onEditBook={openEditBookModal}
+        onRequestDeleteBook={(book) => setDeleteBookTarget(book)}
+        onEditPost={openEditPostModal}
+        onRequestDeletePost={(post) => setDeletePostTarget(post)}
+      />
+
+      <PostDetailModal
+        post={detailPost}
+        onClose={() => setDetailPostId(null)}
+        onEdit={openEditPostModal}
+        onRequestDelete={(post) => setDeletePostTarget(post)}
+      />
+
+      <ConfirmModal
+        isOpen={isLogoutConfirmOpen}
+        title="로그아웃할까요?"
+        description="로그아웃하면 로그인 화면으로 돌아갑니다. 다시 로그인하면 서재와 기록이 그대로 이어집니다."
+        confirmLabel="로그아웃"
+        cancelLabel="취소"
+        onConfirm={handleConfirmSignOut}
+        onCancel={() => setIsLogoutConfirmOpen(false)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(deleteBookTarget)}
+        title="이 책을 서재에서 삭제할까요?"
+        description={
+          deleteBookTarget
+            ? `「${deleteBookTarget.title}」을(를) 서재에서 삭제합니다. 삭제한 책은 되돌릴 수 없습니다.`
+            : ''
+        }
+        confirmLabel="삭제하기"
+        cancelLabel="취소"
+        tone="danger"
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDeleteBook}
+        onCancel={() => setDeleteBookTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(deletePostTarget)}
+        title="이 독서 기록을 삭제할까요?"
+        description="선택한 독서 기록을 삭제합니다. 삭제한 기록은 복구할 수 없습니다."
+        confirmLabel="삭제하기"
+        cancelLabel="취소"
+        tone="danger"
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDeletePost}
+        onCancel={() => setDeletePostTarget(null)}
       />
     </div>
   );

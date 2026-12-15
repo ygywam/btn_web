@@ -164,8 +164,7 @@ export async function POST(req: Request) {
     if (!apiKey) {
       return NextResponse.json(
         {
-          error:
-            '책 사진 OCR을 사용하려면 개인 Gemini 무료 API 키를 먼저 연결해 주세요. (상단 [AI 키] 버튼에서 내 브라우저에 저장 가능)',
+          error: '책 사진 스캔을 쓰려면 Gemini API 키 설정에서 개인 키를 입력해 주세요.',
           needsUserKey: true,
         },
         { status: 401 }
@@ -219,8 +218,12 @@ export async function POST(req: Request) {
 
       if (response.status === 401 || response.status === 403) {
         return NextResponse.json(
-          { error: 'GEMINI_API_KEY 인증에 실패했습니다. Vercel 환경 변수의 키 값을 확인해 주세요.' },
-          { status: 502 }
+          {
+            error:
+              '입력하신 Gemini API 키가 유효하지 않거나 권한이 없습니다. Gemini API 키 설정에서 키를 다시 확인해 주세요.',
+            needsUserKey: true,
+          },
+          { status: 401 }
         );
       }
       if (response.status === 429) {

@@ -2,32 +2,30 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { getLocalDateKey, getMonthlyReadingStats } from '@/lib/readingStats';
 import type { Book, Post } from '@/types/database';
 
 interface ReadingCalendarCardProps {
   books: Book[];
   posts: Post[];
+  isLoading?: boolean;
+  onGoToMyRecords?: () => void;
   onGoToFeed: () => void;
   onSelectBookForPost: (bookId?: string) => void;
-}
-
-function getLocalDateKey(isoOrDate: string): string {
-  const d = new Date(isoOrDate);
-  if (Number.isNaN(d.getTime())) return isoOrDate.slice(0, 10);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  onOpenPostDetail?: (post: Post) => void;
 }
 
 /**
- * 챌린지 테이블 없이 Supabase posts.created_at 날짜 기반으로 동작하는 월별 독서기록 캘린더 + 전체 독서 현황 원형 게이지
+ * Supabase posts.created_at 날짜 기반으로 동작하는 월별 독서기록 캘린더 + 전체 독서 현황 원형 게이지
  */
 export default function ReadingCalendarCard({
   books,
   posts,
+  isLoading = false,
+  onGoToMyRecords,
   onGoToFeed,
   onSelectBookForPost,
+  onOpenPostDetail,
 }: ReadingCalendarCardProps) {
   const todayStr = useMemo(() => getLocalDateKey(new Date().toISOString()), []);
   const [viewYearMonth, setViewYearMonth] = useState<string>(todayStr.slice(0, 7));
@@ -46,29 +44,11 @@ export default function ReadingCalendarCard({
 
   const [yearNum, monthNum] = viewYearMonth.split('-').map(Number);
 
-  // 해당 월의 기록 통계 (읽은 날 수, 읽은 페이지 합산, 완독 권수)
-  const monthStats = useMemo(() => {
-    const prefix = `${viewYearMonth}-`;
-    let daysCount = 0;
-    let pagesSum = 0;
-
-    Object.entries(postsByDate).forEach(([dateKey, dayPosts]) => {
-      if (dateKey.startsWith(prefix)) {
-        daysCount += 1;
-        dayPosts.forEach((p) => {
-          if (p.page_number && p.page_number > 0) {
-            pagesSum += p.page_number;
-          }
-        });
-      }
-    });
-
-    const completedInMonth = books.filter(
-      (b) => b.status === 'COMPLETED' && getLocalDateKey(b.created_at).startsWith(prefix)
-    ).length;
-
-    return { daysCount, pagesSum, completedInMonth };
-  }, [postsByDate, books, viewYearMonth]);
+  // 통일된 월별 독서 통계 계산 (읽은 날 수, 읽은 페이지, 완독 권수)
+  const monthStats = useMemo(
+    () => getMonthlyReadingStats(books, posts, viewYearMonth),
+    [books, posts, viewYearMonth]
+  );
 
   // 달력 그리드 셀 생성
   const calendarCells = useMemo(() => {
@@ -97,7 +77,8 @@ export default function ReadingCalendarCard({
   // 전체 독서 현황 (완독 권수 / 전체 등록 도서)
   const totalBooks = books.length;
   const completedTotal = books.filter((b) => b.status === 'COMPLETED').length;
-  const completionPct = totalBooks > 0 ? Math.min(100, Math.round((completedTotal / totalBooks) * 100)) : 0;
+  const completionPct =
+    totalBooks > 0 ? Math.min(100, Math.round((completedTotal / totalBooks) * 100)) : 0;
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (completionPct / 100) * circumference;
@@ -138,21 +119,25 @@ export default function ReadingCalendarCard({
         </div>
         <button
           type="button"
-          onClick={onGoToFeed}
-          className="text-xs font-semibold text-neutral-500 hover:text-amber-700 transition-colors"
+          onClick={onGoToMyRecords || onGoToFeed}
+          className="text-xs font-semibold text-[#2d6a4f] hover:text-amber-700 transition-colors"
         >
-          전체 피드 ›
+          내 기록 보기 ›
         </button>
       </div>
 
       {/* 월별 요약 */}
-      <div className="flex items-center gap-3 text-xs font-semibold text-neutral-600">
-        <span>{monthStats.daysCount}일 읽음</span>
-        <span className="text-neutral-300">|</span>
-        <span>{monthStats.pagesSum.toLocaleString()}페이지</span>
-        <span className="text-neutral-300">|</span>
-        <span>{monthStats.completedInMonth}권 완독</span>
-      </div>
+      {isLoading ? (
+        <div className="h-4 w-48 rounded bg-neutral-100 animate-pulse" />
+      ) : (
+        <div className="flex items-center gap-3 text-xs font-semibold text-neutral-600">
+          <span>{monthStats.daysCount}일 읽음</span>
+          <span className="text-neutral-300">|</span>
+          <span>{monthStats.pagesRead.toLocaleString()}쪽</span>
+          <span className="text-neutral-300">|</span>
+          <span>{monthStats.completedInMonth}권 완독</span>
+        </div>
+      )}
 
       {/* 달력 + 전체 독서 현황 원형 게이지 */}
       <div className="grid grid-cols-1 sm:grid-cols-[1fr_148px] gap-4 items-center">
@@ -182,6 +167,7 @@ export default function ReadingCalendarCard({
                   type="button"
                   onClick={() => setSelectedDate(isSelected ? '' : cell.dateStr)}
                   title={hasRecord ? `${cell.dateStr}: 기록 ${dayPosts.length}건` : cell.dateStr}
+                  aria-label={`${cell.dateStr}${hasRecord ? ` 기록 ${dayPosts.length}건` : ''}`}
                   className={`h-8 rounded-lg text-xs font-bold transition-all flex items-center justify-center ${
                     hasRecord
                       ? 'bg-[#d96b38] text-white shadow-xs hover:bg-[#c25928]'
@@ -228,13 +214,17 @@ export default function ReadingCalendarCard({
             </svg>
             <div className="absolute inset-0 flex items-center justify-center">
               <span className="text-sm font-extrabold text-neutral-900">
-                {completedTotal}
-                <span className="text-xs font-medium text-neutral-400">/{totalBooks}</span>
+                {isLoading ? '·' : completedTotal}
+                <span className="text-xs font-medium text-neutral-400">
+                  /{isLoading ? '·' : totalBooks}
+                </span>
               </span>
             </div>
           </div>
           <p className="text-[11px] font-medium text-neutral-600 mt-2">
-            {totalBooks === 0
+            {isLoading
+              ? '독서 현황 불러오는 중...'
+              : totalBooks === 0
               ? '첫 책을 등록해 보세요'
               : completedTotal >= totalBooks
               ? '모든 도서를 완독했어요! 🎉'
@@ -263,9 +253,11 @@ export default function ReadingCalendarCard({
           ) : (
             <div className="space-y-1.5 max-h-36 overflow-y-auto">
               {selectedPosts.map((p) => (
-                <div
+                <button
                   key={p.id}
-                  className="p-2.5 rounded-xl bg-[#FAF8F0] border border-[#E8E3D5] text-xs"
+                  type="button"
+                  onClick={() => onOpenPostDetail?.(p)}
+                  className="w-full text-left p-2.5 rounded-xl bg-[#FAF8F0] hover:bg-[#F3EDE0] border border-[#E8E3D5] text-xs transition-colors"
                 >
                   <div className="font-bold text-neutral-800 truncate">
                     {p.books?.title || '자유 기록'}
@@ -274,7 +266,7 @@ export default function ReadingCalendarCard({
                   <p className="text-neutral-600 line-clamp-2 mt-0.5">
                     {p.quote ? `"${p.quote}"` : p.content}
                   </p>
-                </div>
+                </button>
               ))}
             </div>
           )}

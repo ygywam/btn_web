@@ -1,32 +1,53 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import Image from 'next/image';
-import { Heart, MessageSquare, Quote, Share2, Send, Trash2, BookOpen, Loader2 } from 'lucide-react';
+import {
+  Heart,
+  MessageSquare,
+  Quote,
+  Share2,
+  Send,
+  Trash2,
+  BookOpen,
+  Loader2,
+  Pencil,
+  Globe,
+  Lock,
+} from 'lucide-react';
 import type { Post, Comment } from '@/types/database';
 
 interface FeedCardProps {
   post: Post;
   currentUserId?: string;
+  showVisibilityBadge?: boolean;
   onToggleLike: (postId: string) => void;
   onLoadComments?: (postId: string) => Promise<Comment[]>;
   onAddComment: (postId: string, content: string) => Promise<Comment | void> | void;
   onDeleteComment?: (postId: string, commentId: string) => Promise<void> | void;
+  onEditPost?: (post: Post) => void;
+  onDeletePost?: (post: Post) => void;
 }
 
 export default function FeedCard({
   post,
   currentUserId,
+  showVisibilityBadge = false,
   onToggleLike,
   onLoadComments,
   onAddComment,
   onDeleteComment,
+  onEditPost,
+  onDeletePost,
 }: FeedCardProps) {
+  const commentInputId = useId();
   const [showComments, setShowComments] = useState(false);
   const [commentInput, setCommentInput] = useState('');
   const [commentsList, setCommentsList] = useState<Comment[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+
+  const isOwner = Boolean(currentUserId && post.user_id === currentUserId);
 
   useEffect(() => {
     if (!showComments || !onLoadComments) return;
@@ -81,25 +102,26 @@ export default function FeedCard({
     setCommentsList((prev) => prev.filter((c) => c.id !== commentId));
   };
 
-  // 날짜 포맷 (예: 2026.11.10)
+  // 날짜 포맷 (예: 2026년 12월 15일)
   const formattedDate = new Date(post.created_at).toLocaleDateString('ko-KR', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
   });
 
+  const authorName = post.profiles?.nickname || '독서가';
+
   return (
     <article className="bg-white border border-[#E8E3D5] rounded-2xl p-4 sm:p-6 shadow-sm hover:shadow-md transition-all">
-      
       {/* 1. 작성자 프로필 헤더 */}
-      <div className="flex items-center justify-between gap-3 mb-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-200 to-amber-100 border border-amber-300 flex items-center justify-center font-bold text-amber-900 text-xs">
-            {post.profiles?.nickname ? post.profiles.nickname.slice(0, 1) : '독'}
+      <div className="flex items-center justify-between gap-2 mb-3.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-200 to-amber-100 border border-amber-300 flex items-center justify-center font-bold text-amber-900 text-xs flex-shrink-0">
+            {authorName.slice(0, 1)}
           </div>
-          <div>
-            <div className="font-bold text-sm text-neutral-900">
-              {post.profiles?.nickname || '독서가'}
+          <div className="min-w-0">
+            <div className="font-bold text-sm text-neutral-900 truncate">
+              {authorName}
             </div>
             <time className="text-[11px] text-neutral-400">
               {formattedDate}
@@ -107,10 +129,55 @@ export default function FeedCard({
           </div>
         </div>
 
-        {/* 게시물 타입 배지 */}
-        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FAF8F0] border border-[#E8E3D5] text-amber-800">
-          {post.post_type === 'QUOTE' ? '📜 문장수집' : post.post_type === 'PROGRESS' ? '📖 진도기록' : '📝 단상'}
-        </span>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {(showVisibilityBadge || isOwner) && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${
+                post.is_public
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-neutral-100 text-neutral-600 border border-neutral-200'
+              }`}
+            >
+              {post.is_public ? (
+                <>
+                  <Globe className="w-2.5 h-2.5" /> 공개
+                </>
+              ) : (
+                <>
+                  <Lock className="w-2.5 h-2.5" /> 비공개
+                </>
+              )}
+            </span>
+          )}
+
+          {/* 게시물 타입 배지 */}
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FAF8F0] border border-[#E8E3D5] text-amber-800">
+            {post.post_type === 'QUOTE' ? '📜 문장수집' : post.post_type === 'PROGRESS' ? '📖 진도기록' : '📝 단상'}
+          </span>
+
+          {isOwner && onEditPost && (
+            <button
+              type="button"
+              onClick={() => onEditPost(post)}
+              className="p-1.5 text-neutral-400 hover:text-amber-700 rounded-lg transition-colors"
+              title="기록 수정"
+              aria-label="기록 수정"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {isOwner && onDeletePost && (
+            <button
+              type="button"
+              onClick={() => onDeletePost(post)}
+              className="p-1.5 text-neutral-400 hover:text-rose-600 rounded-lg transition-colors"
+              title="기록 삭제"
+              aria-label="기록 삭제"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 2. 연결된 도서 미니 카드 */}
@@ -136,7 +203,8 @@ export default function FeedCard({
               {post.books.title}
             </h4>
             <p className="text-[11px] text-neutral-500 truncate">
-              {post.books.authors} · {post.page_number ? `${post.page_number}p` : ''}
+              {post.books.authors}
+              {post.page_number ? ` · ${post.page_number}p` : ''}
             </p>
           </div>
         </div>
@@ -169,7 +237,10 @@ export default function FeedCard({
         <div className="flex items-center gap-2">
           {/* 좋아요 (하트) 버튼 */}
           <button
+            type="button"
             onClick={() => onToggleLike(post.id)}
+            aria-label={`좋아요 ${post.likes_count || 0}개`}
+            aria-pressed={Boolean(post.user_has_liked)}
             className={`touch-target px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 transition-all active:scale-90 ${
               post.user_has_liked
                 ? 'text-rose-600 bg-rose-50 font-bold'
@@ -182,7 +253,10 @@ export default function FeedCard({
 
           {/* 댓글 토글 버튼 */}
           <button
+            type="button"
             onClick={() => setShowComments(!showComments)}
+            aria-label={`댓글 ${post.comments_count || 0}개 ${showComments ? '접기' : '보기'}`}
+            aria-expanded={showComments}
             className="touch-target px-2.5 py-1.5 rounded-xl text-neutral-500 hover:text-amber-700 hover:bg-neutral-50 flex items-center gap-1.5 transition-colors"
           >
             <MessageSquare className="w-4 h-4" />
@@ -191,13 +265,16 @@ export default function FeedCard({
         </div>
 
         <button
+          type="button"
           onClick={() => {
             if (navigator.share) {
-              navigator.share({
-                title: '북튜닝 독서 기록',
-                text: post.quote || post.content,
-                url: window.location.href,
-              }).catch(() => {});
+              navigator
+                .share({
+                  title: '북튜닝 독서 기록',
+                  text: post.quote || post.content,
+                  url: window.location.href,
+                })
+                .catch(() => {});
             } else {
               navigator.clipboard.writeText(window.location.href);
               alert('링크가 복사되었습니다!');
@@ -205,6 +282,7 @@ export default function FeedCard({
           }}
           className="touch-target p-1.5 text-neutral-400 hover:text-neutral-700 rounded-lg transition-colors"
           title="공유하기"
+          aria-label="기록 링크 공유하기"
         >
           <Share2 className="w-4 h-4" />
         </button>
@@ -261,31 +339,37 @@ export default function FeedCard({
             </p>
           )}
 
-          {/* 댓글 작성 폼 (화면 밖 삐져나감 방지 w-full min-w-0) */}
-          <form onSubmit={handleCommentSubmit} className="flex items-center gap-2">
-            <input
-              type="text"
-              placeholder="따뜻한 한 줄 댓글을 남겨보세요..."
-              value={commentInput}
-              onChange={(e) => setCommentInput(e.target.value)}
-              className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl bg-neutral-50 border border-neutral-200 focus:outline-none focus:ring-1 focus:ring-amber-500 text-neutral-900"
-            />
-            <button
-              type="submit"
-              disabled={!commentInput.trim() || isSubmittingComment}
-              className="touch-target px-3 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 transition-all flex items-center gap-1 flex-shrink-0"
-            >
-              {isSubmittingComment ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Send className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">등록</span>
-            </button>
+          {/* 댓글 작성 폼 */}
+          <form onSubmit={handleCommentSubmit} className="space-y-1">
+            <label htmlFor={commentInputId} className="block text-[11px] font-semibold text-neutral-600">
+              댓글 작성
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id={commentInputId}
+                type="text"
+                placeholder="따뜻한 한 줄 댓글을 남겨보세요..."
+                value={commentInput}
+                onChange={(e) => setCommentInput(e.target.value)}
+                className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl bg-neutral-50 border border-neutral-200 focus:outline-none focus:ring-1 focus:ring-amber-500 text-neutral-900"
+              />
+              <button
+                type="submit"
+                disabled={!commentInput.trim() || isSubmittingComment}
+                aria-label="댓글 등록"
+                className="touch-target px-3 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 transition-all flex items-center gap-1 flex-shrink-0"
+              >
+                {isSubmittingComment ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">등록</span>
+              </button>
+            </div>
           </form>
         </div>
       )}
-
     </article>
   );
 }

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Loader2, PenLine, KeyRound } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useId } from 'react';
+import { Search, Loader2, PenLine, KeyRound, BookOpen } from 'lucide-react';
 import ReadingCalendarCard from '@/components/ReadingCalendarCard';
 import { getUserGeminiKey } from '@/lib/userGeminiKey';
+import { getBookProgressPercent, getBookReadPages } from '@/lib/readingStats';
 import type { ManualBookDraft } from '@/components/ManualBookModal';
 import type { Book, Post } from '@/types/database';
 
@@ -14,7 +15,10 @@ interface HomeTabProps {
   onOpenManualModal: (draft?: ManualBookDraft | null) => void;
   onOpenGeminiModal: () => void;
   onSelectBookForPost: (bookId?: string) => void;
+  onOpenBookDetail: (book: Book) => void;
+  onOpenPostDetail: (post: Post) => void;
   onGoToLibrary: () => void;
+  onGoToMyRecords: () => void;
   onGoToFeed: () => void;
 }
 
@@ -30,14 +34,20 @@ export default function HomeTab({
   onOpenManualModal,
   onOpenGeminiModal,
   onSelectBookForPost,
+  onOpenBookDetail,
+  onOpenPostDetail,
   onGoToLibrary,
+  onGoToMyRecords,
   onGoToFeed,
 }: HomeTabProps) {
+  const searchInputId = useId();
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searchError, setSearchError] = useState('');
   const [apiStatus, setApiStatus] = useState<{ data4libraryConnected: boolean; nlConnected: boolean } | null>(null);
+  const [searchFailedNotice, setSearchFailedNotice] = useState(false);
   const [hasUserGeminiKey, setHasUserGeminiKey] = useState(false);
 
   useEffect(() => {
@@ -68,14 +78,24 @@ export default function HomeTab({
   const recentPosts = useMemo(() => posts.slice(0, 5), [posts]);
 
   const handleSearch = async () => {
-    if (!searchQuery.trim() || searching) return;
+    const trimmed = searchQuery.trim();
+    if (!trimmed || searching) return;
+
     setSearching(true);
+    setHasSearched(true);
     setSearchError('');
+    setSearchFailedNotice(false);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+
     try {
-      const res = await fetch(`/api/books/search?query=${encodeURIComponent(searchQuery.trim())}`);
-      const data = await res.json();
+      const res = await fetch(`/api/books/search?query=${encodeURIComponent(trimmed)}`, {
+        signal: controller.signal,
+      });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || '도서 검색에 실패했습니다.');
+        throw new Error(data.error || '도서 검색 중 일시적인 오류가 발생했습니다. 직접 등록을 이용해 주세요.');
       }
       if (data.sourceEngine === 'data4library+nl') {
         setApiStatus((prev) => ({
@@ -85,9 +105,18 @@ export default function HomeTab({
       }
       setSearchResults(data.documents || data.books || []);
     } catch (err) {
-      setSearchError(err instanceof Error ? err.message : '검색 중 오류가 발생했습니다.');
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      setSearchFailedNotice(true);
+      setSearchError(
+        isAbort
+          ? '도서 검색 응답이 지연되고 있습니다. 잠시 후 다시 시도하거나 아래 [직접 등록]으로 바로 추가해 주세요.'
+          : err instanceof Error
+          ? err.message
+          : '검색 중 오류가 발생했습니다. 직접 등록으로 추가해 주세요.'
+      );
       setSearchResults([]);
     } finally {
+      clearTimeout(timer);
       setSearching(false);
     }
   };
@@ -96,10 +125,14 @@ export default function HomeTab({
     <div className="space-y-5">
       {/* 1. 상단 둥근 도서 검색바 + 직접 등록 */}
       <section data-tour="home-search-bar" className="space-y-2.5">
+        <label htmlFor={searchInputId} className="block text-xs font-bold text-neutral-700 px-1">
+          책 제목 또는 저자 검색
+        </label>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <div className="flex-1 flex items-center gap-2 bg-white border border-[#E8E3D5] rounded-full px-4 py-1.5 shadow-sm focus-within:ring-2 focus-within:ring-amber-500/40">
             <Search className="w-4 h-4 text-neutral-400 flex-shrink-0" />
             <input
+              id={searchInputId}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -147,16 +180,20 @@ export default function HomeTab({
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                  apiStatus?.data4libraryConnected
+                  searchFailedNotice
+                    ? 'bg-amber-100 border border-amber-300 text-amber-900'
+                    : apiStatus?.data4libraryConnected
                     ? 'bg-emerald-100 text-[#1b4332]'
                     : 'bg-white border border-amber-300 text-amber-900'
                 }`}
               >
-                {apiStatus === null
+                {searchFailedNotice
+                  ? '△ 도서 검색 일시 지연 (직접 등록 이용 가능)'
+                  : apiStatus === null
                   ? '도서 검색 확인 중...'
                   : apiStatus.data4libraryConnected
                   ? '● 정보나루 검색 연결됨'
-                  : '○ 정보나루 검색 미연결 (샘플 모드 · Vercel에 DATA4LIBRARY_API_KEY 등록 필요)'}
+                  : '○ 정보나루 검색 샘플 모드 (직접 등록 가능)'}
               </span>
               {apiStatus && (
                 <span
@@ -166,7 +203,7 @@ export default function HomeTab({
                       : 'bg-white border border-neutral-200 text-neutral-500'
                   }`}
                 >
-                  {apiStatus.nlConnected ? '● NL 쪽수 연동됨' : '○ NL 쪽수 미연결 (직접 입력 가능)'}
+                  {apiStatus.nlConnected ? '● 국립중앙도서관 쪽수 연동됨' : '○ 쪽수 직접 입력 가능'}
                 </span>
               )}
             </div>
@@ -187,15 +224,53 @@ export default function HomeTab({
                 className="px-2.5 py-0.5 rounded-full bg-white border border-[#2d6a4f] text-[#2d6a4f] hover:bg-[#2d6a4f] hover:text-white font-bold text-[10px] transition-colors inline-flex items-center gap-1"
               >
                 <KeyRound className="w-3 h-3" />
-                <span>{hasUserGeminiKey ? 'AI 키 관리' : '무료 AI 키 연결 방법'}</span>
+                <span>{hasUserGeminiKey ? 'AI 키 관리' : 'Gemini API 키 설정'}</span>
               </button>
             </div>
           </div>
         </div>
 
         {searchError && (
-          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
-            {searchError}
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <span>{searchError}</span>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenManualModal({
+                  title: searchQuery.trim(),
+                  authors: '',
+                  publisher: '',
+                  thumbnail_url: '',
+                  total_pages: 0,
+                })
+              }
+              className="px-3.5 py-1.5 rounded-xl bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold text-xs inline-flex items-center gap-1.5 flex-shrink-0"
+            >
+              <PenLine className="w-3.5 h-3.5" />
+              <span>&ldquo;{searchQuery.trim() || '새 책'}&rdquo; 직접 등록하기</span>
+            </button>
+          </div>
+        )}
+
+        {!searching && hasSearched && !searchError && searchResults.length === 0 && (
+          <div className="p-4 rounded-2xl bg-white border border-[#E8E3D5] text-xs text-neutral-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <span>&ldquo;{searchQuery.trim()}&rdquo; 검색 결과가 없습니다. 직접 등록으로 서재에 추가할 수 있습니다.</span>
+            <button
+              type="button"
+              onClick={() =>
+                onOpenManualModal({
+                  title: searchQuery.trim(),
+                  authors: '',
+                  publisher: '',
+                  thumbnail_url: '',
+                  total_pages: 0,
+                })
+              }
+              className="px-3.5 py-1.5 rounded-xl bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold text-xs inline-flex items-center gap-1.5 flex-shrink-0"
+            >
+              <PenLine className="w-3.5 h-3.5" />
+              <span>직접 등록하기</span>
+            </button>
           </div>
         )}
 
@@ -213,7 +288,10 @@ export default function HomeTab({
               </div>
               <button
                 type="button"
-                onClick={() => setSearchResults([])}
+                onClick={() => {
+                  setSearchResults([]);
+                  setHasSearched(false);
+                }}
                 className="px-3 py-1 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-600 hover:bg-neutral-50"
               >
                 닫기
@@ -262,6 +340,7 @@ export default function HomeTab({
                           isbn: item.isbn || '',
                         });
                         setSearchResults([]);
+                        setHasSearched(false);
                       }}
                       className="px-3 py-1.5 rounded-xl bg-white border border-[#2d6a4f] text-[#2d6a4f] hover:bg-[#2d6a4f] hover:text-white text-xs font-bold transition-colors flex-shrink-0"
                     >
@@ -288,7 +367,7 @@ export default function HomeTab({
                 <span>🔖</span>
                 <h2 className="font-extrabold text-base text-neutral-900">지금 읽는 책</h2>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#1b4332] text-xs font-bold">
-                  {readingBooks.length}
+                  {isLoading ? '·' : readingBooks.length}
                 </span>
               </div>
               <button
@@ -300,8 +379,12 @@ export default function HomeTab({
               </button>
             </div>
 
-            {isLoading && books.length === 0 ? (
-              <div className="h-28 rounded-2xl bg-neutral-100 animate-pulse" />
+            {isLoading ? (
+              <div className="space-y-3">
+                {[0, 1].map((idx) => (
+                  <div key={idx} className="h-24 rounded-2xl bg-neutral-100 animate-pulse" />
+                ))}
+              </div>
             ) : readingBooks.length === 0 ? (
               <div className="py-8 px-4 rounded-2xl bg-[#FAF8F0] border border-dashed border-[#E8E3D5] text-center">
                 <p className="text-sm font-bold text-neutral-700">지금 읽고 있는 책이 없습니다</p>
@@ -312,35 +395,54 @@ export default function HomeTab({
             ) : (
               <div className="space-y-3">
                 {readingBooks.map((book) => {
-                  const pct =
-                    book.total_pages > 0
-                      ? Math.min(100, Math.round(((book.current_page || 0) / book.total_pages) * 100))
-                      : 0;
+                  const readPages = getBookReadPages(book);
+                  const pct = getBookProgressPercent(book);
                   const filled = Math.round((pct / 100) * SEGMENT_COUNT);
                   return (
                     <article
                       key={book.id}
-                      onClick={() => onSelectBookForPost(book.id)}
-                      className="flex gap-3.5 p-3 rounded-2xl bg-[#FAF8F0]/70 hover:bg-[#FAF8F0] border border-[#E8E3D5] cursor-pointer transition-all"
+                      className="flex gap-3.5 p-3 rounded-2xl bg-[#FAF8F0]/70 hover:bg-[#FAF8F0] border border-[#E8E3D5] transition-all"
                     >
-                      {book.thumbnail_url ? (
-                        <img
-                          src={book.thumbnail_url}
-                          alt={book.title}
-                          className="w-14 h-20 object-cover rounded-xl shadow-xs flex-shrink-0"
-                        />
-                      ) : (
-                        <div className="w-14 h-20 rounded-xl bg-amber-100 flex items-center justify-center text-[10px] font-bold text-amber-800 text-center p-1 flex-shrink-0">
-                          {book.title}
-                        </div>
-                      )}
-                      <div className="flex-1 min-w-0 flex flex-col justify-between">
-                        <div>
-                          <h3 className="font-bold text-sm text-neutral-900 truncate">{book.title}</h3>
-                          <p className="text-xs text-neutral-500 truncate">
-                            {book.authors || '저자 미상'}
-                            {book.publisher ? ` · ${book.publisher}` : ''}
-                          </p>
+                      <button
+                        type="button"
+                        onClick={() => onOpenBookDetail(book)}
+                        className="flex-shrink-0 rounded-xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        aria-label={`${book.title} 상세 보기`}
+                      >
+                        {book.thumbnail_url ? (
+                          <img
+                            src={book.thumbnail_url}
+                            alt={book.title}
+                            className="w-14 h-20 object-cover rounded-xl shadow-xs"
+                          />
+                        ) : (
+                          <div className="w-14 h-20 rounded-xl bg-amber-100 flex flex-col items-center justify-center text-[10px] font-bold text-amber-800 text-center p-1">
+                            <BookOpen className="w-4 h-4 mb-0.5" />
+                            <span className="line-clamp-2">{book.title}</span>
+                          </div>
+                        )}
+                      </button>
+
+                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenBookDetail(book)}
+                            className="text-left min-w-0 hover:text-amber-800 transition-colors"
+                          >
+                            <h3 className="font-bold text-sm text-neutral-900 truncate">{book.title}</h3>
+                            <p className="text-xs text-neutral-500 truncate">
+                              {book.authors || '저자 미상'}
+                              {book.publisher ? ` · ${book.publisher}` : ''}
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSelectBookForPost(book.id)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold flex-shrink-0"
+                          >
+                            기록 쓰기
+                          </button>
                         </div>
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
@@ -359,7 +461,7 @@ export default function HomeTab({
                             </span>
                           </div>
                           <p className="text-[11px] text-neutral-500">
-                            현재 페이지 <strong className="text-neutral-800">{book.current_page || 0}</strong> /{' '}
+                            현재 페이지 <strong className="text-neutral-800">{readPages}</strong> /{' '}
                             {book.total_pages || '?'}쪽
                           </p>
                         </div>
@@ -376,27 +478,35 @@ export default function HomeTab({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span>📖</span>
-                <h2 className="font-extrabold text-base text-neutral-900">최근 독서기록</h2>
+                <h2 className="font-extrabold text-base text-neutral-900">최근 내 독서기록</h2>
               </div>
               <button
                 type="button"
-                onClick={onGoToFeed}
-                className="text-xs font-semibold text-neutral-500 hover:text-amber-700 transition-colors"
+                onClick={onGoToMyRecords}
+                className="text-xs font-semibold text-[#2d6a4f] hover:text-amber-700 transition-colors"
               >
-                전체보기 ›
+                내 기록 전체보기 ›
               </button>
             </div>
 
-            {recentPosts.length === 0 ? (
+            {isLoading ? (
+              <div className="space-y-2">
+                {[0, 1].map((idx) => (
+                  <div key={idx} className="h-16 rounded-2xl bg-neutral-100 animate-pulse" />
+                ))}
+              </div>
+            ) : recentPosts.length === 0 ? (
               <div className="py-6 text-center text-xs text-neutral-400">
                 아직 작성한 독서 기록이 없습니다. 상단 [기록하기] 또는 책을 눌러 첫 기록을 남겨보세요.
               </div>
             ) : (
               <div className="space-y-2.5">
                 {recentPosts.map((post) => (
-                  <div
+                  <button
                     key={post.id}
-                    className="p-3 rounded-2xl bg-[#FAF8F0] border border-[#E8E3D5]/80 space-y-1"
+                    type="button"
+                    onClick={() => onOpenPostDetail(post)}
+                    className="w-full text-left p-3 rounded-2xl bg-[#FAF8F0] hover:bg-[#F3EDE0] border border-[#E8E3D5]/80 space-y-1 transition-colors"
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -419,7 +529,7 @@ export default function HomeTab({
                     <p className="text-xs text-neutral-700 line-clamp-2 leading-relaxed">
                       {post.quote ? `"${post.quote}"` : post.content}
                     </p>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -430,8 +540,11 @@ export default function HomeTab({
         <ReadingCalendarCard
           books={books}
           posts={posts}
+          isLoading={isLoading}
+          onGoToMyRecords={onGoToMyRecords}
           onGoToFeed={onGoToFeed}
           onSelectBookForPost={onSelectBookForPost}
+          onOpenPostDetail={onOpenPostDetail}
         />
       </div>
     </div>

@@ -7,6 +7,7 @@ export interface CreateBookInput {
   publisher: string;
   thumbnail_url: string;
   total_pages: number;
+  current_page?: number;
   status: BookStatus;
 }
 
@@ -37,6 +38,13 @@ export async function fetchUserBooks(userId: string): Promise<Book[]> {
  * 새 도서를 Supabase books 테이블에 등록 (기본 비공개 원칙)
  */
 export async function insertBook(userId: string, input: CreateBookInput): Promise<Book> {
+  const initialPage =
+    typeof input.current_page === 'number'
+      ? input.current_page
+      : input.status === 'COMPLETED' && input.total_pages > 0
+      ? input.total_pages
+      : 0;
+
   const { data, error } = await supabase
     .from('books')
     .insert({
@@ -46,7 +54,7 @@ export async function insertBook(userId: string, input: CreateBookInput): Promis
       publisher: input.publisher,
       thumbnail_url: input.thumbnail_url,
       total_pages: input.total_pages,
-      current_page: 0,
+      current_page: initialPage,
       status: input.status,
       is_public: false,
     })
@@ -58,12 +66,17 @@ export async function insertBook(userId: string, input: CreateBookInput): Promis
 }
 
 /**
- * 도서의 현재 쪽수·전체 쪽수·독서 상태를 Supabase에 갱신
+ * 도서의 서지 정보·현재 쪽수·전체 쪽수·독서 상태를 Supabase에 갱신
  */
 export async function updateBookFields(
   bookId: string,
   userId: string,
-  patch: Partial<Pick<Book, 'current_page' | 'total_pages' | 'status' | 'is_public'>>
+  patch: Partial<
+    Pick<
+      Book,
+      'title' | 'authors' | 'publisher' | 'thumbnail_url' | 'current_page' | 'total_pages' | 'status' | 'is_public'
+    >
+  >
 ): Promise<Book> {
   const { data, error } = await supabase
     .from('books')
@@ -75,6 +88,19 @@ export async function updateBookFields(
 
   if (error) throw error;
   return data as Book;
+}
+
+/**
+ * 본인 서재에서 도서 삭제
+ */
+export async function deleteBookDb(bookId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('books')
+    .delete()
+    .eq('id', bookId)
+    .eq('user_id', userId);
+
+  if (error) throw error;
 }
 
 /**
@@ -196,6 +222,63 @@ export async function insertPost(
     comments_count: 0,
     user_has_liked: false,
   };
+}
+
+/**
+ * 본인 독서 기록 수정
+ */
+export async function updatePostDb(
+  postId: string,
+  userId: string,
+  input: Partial<CreatePostInput>,
+  books: Book[] = []
+): Promise<Post> {
+  const patch: Record<string, unknown> = {};
+  if ('book_id' in input) patch.book_id = input.book_id || null;
+  if ('post_type' in input && input.post_type) patch.post_type = input.post_type;
+  if ('content' in input) patch.content = input.content ?? '';
+  if ('quote' in input) patch.quote = input.quote ?? null;
+  if ('page_number' in input) {
+    patch.page_number = typeof input.page_number === 'number' ? input.page_number : null;
+  }
+  if ('is_public' in input) patch.is_public = Boolean(input.is_public);
+
+  const { data, error } = await supabase
+    .from('posts')
+    .update(patch)
+    .eq('id', postId)
+    .eq('user_id', userId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  const bookId = (data.book_id as string | null) ?? null;
+  const linkedBook = bookId ? books.find((b) => b.id === bookId) : undefined;
+  return {
+    id: data.id as string,
+    user_id: data.user_id as string,
+    book_id: bookId,
+    post_type: data.post_type as PostType,
+    content: (data.content as string) ?? '',
+    quote: (data.quote as string | null) ?? undefined,
+    page_number: (data.page_number as number | null) ?? undefined,
+    is_public: Boolean(data.is_public),
+    created_at: data.created_at as string,
+    books: linkedBook,
+  };
+}
+
+/**
+ * 본인 독서 기록 삭제
+ */
+export async function deletePostDb(postId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('posts')
+    .delete()
+    .eq('id', postId)
+    .eq('user_id', userId);
+
+  if (error) throw error;
 }
 
 /**

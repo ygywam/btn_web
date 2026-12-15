@@ -2,26 +2,26 @@
 
 import React, { useMemo } from 'react';
 import { Award } from 'lucide-react';
+import { getCompletedPagesTotal } from '@/lib/readingStats';
 import type { Book } from '@/types/database';
 
 interface DexTabProps {
   books: Book[];
+  isLoading?: boolean;
   onOpenReport: (book: Book) => void;
 }
 
 /**
  * 도감 탭: 완독한 책(status === 'COMPLETED')의 표지를 컬렉션 형태로 나열
  */
-export default function DexTab({ books, onOpenReport }: DexTabProps) {
+export default function DexTab({ books, isLoading = false, onOpenReport }: DexTabProps) {
   const completedBooks = useMemo(() => {
     return books
       .filter((b) => b.status === 'COMPLETED')
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [books]);
 
-  const totalCompletedPages = useMemo(() => {
-    return completedBooks.reduce((sum, b) => sum + (b.total_pages || b.current_page || 0), 0);
-  }, [completedBooks]);
+  const totalCompletedPages = useMemo(() => getCompletedPagesTotal(books), [books]);
 
   return (
     <section data-tour="dex-section" className="space-y-6">
@@ -39,18 +39,26 @@ export default function DexTab({ books, onOpenReport }: DexTabProps) {
         <div className="flex items-center gap-2.5">
           <div className="px-4 py-2 rounded-2xl bg-[#FAF8F0] border border-[#E8E3D5] text-center">
             <span className="block text-[11px] font-semibold text-neutral-500">완독</span>
-            <strong className="text-base font-extrabold text-[#2d6a4f]">{completedBooks.length}권</strong>
+            <strong className="text-base font-extrabold text-[#2d6a4f]">
+              {isLoading ? '·' : `${completedBooks.length}권`}
+            </strong>
           </div>
           <div className="px-4 py-2 rounded-2xl bg-[#FAF8F0] border border-[#E8E3D5] text-center">
-            <span className="block text-[11px] font-semibold text-neutral-500">누적</span>
+            <span className="block text-[11px] font-semibold text-neutral-500">완독 누적</span>
             <strong className="text-base font-extrabold text-amber-800">
-              {totalCompletedPages.toLocaleString()}쪽
+              {isLoading ? '·' : `${totalCompletedPages.toLocaleString()}쪽`}
             </strong>
           </div>
         </div>
       </div>
 
-      {completedBooks.length === 0 ? (
+      {isLoading ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="aspect-[3/4] rounded-2xl bg-white border border-[#E8E3D5] animate-pulse" />
+          ))}
+        </div>
+      ) : completedBooks.length === 0 ? (
         <div className="py-16 text-center bg-white border border-[#E8E3D5] rounded-3xl p-6">
           <Award className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
           <h3 className="text-sm font-bold text-neutral-800 mb-1">아직 완독한 책이 없어요</h3>

@@ -4,6 +4,17 @@ export const dynamic = 'force-dynamic';
 
 const DATA4LIBRARY_BASE = 'http://data4library.kr/api';
 
+function isValidApiKey(raw?: string | null, placeholderToken?: string): boolean {
+  const trimmed = raw?.trim();
+  if (!trimmed || trimmed.length < 8) return false;
+  const lower = trimmed.toLowerCase();
+  if (placeholderToken && lower.includes(placeholderToken)) return false;
+  if (lower.includes('placeholder') || lower.includes('example') || lower.includes('changeme')) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * ISBN 문자열에서 13자리 및 10자리 ISBN 분리 추출
  */
@@ -67,7 +78,8 @@ async function fetchTotalPagesFromNL(
   isbn13: string,
   isbn10: string,
   title?: string,
-  nlKey?: string
+  nlKey?: string,
+  isbn13Only = false
 ): Promise<number> {
   if (!nlKey) return 0;
 
@@ -75,7 +87,7 @@ async function fetchTotalPagesFromNL(
     if (!isbn) return 0;
     try {
       const url = `https://www.nl.go.kr/seoji/SearchApi.do?cert_key=${encodeURIComponent(nlKey)}&result_style=json&page_no=1&page_size=5&isbn=${encodeURIComponent(isbn)}`;
-      const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(6000) });
+      const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(2500) });
       if (!res.ok) return 0;
       const data = await res.json();
       const docs = data.docs || data.item || [];
@@ -84,13 +96,13 @@ async function fetchTotalPagesFromNL(
         if (page > 0) return page;
       }
     } catch {
-      // 네트워크 오류 시 다음 단계 진행
+      // 네트워크 오류·타임아웃 시 다음 단계 진행
     }
     return 0;
   };
 
   let pages = await queryByIsbn(isbn13);
-  if (pages > 0) return pages;
+  if (pages > 0 || isbn13Only) return pages;
 
   pages = await queryByIsbn(isbn10);
   if (pages > 0) return pages;
@@ -104,7 +116,7 @@ async function fetchTotalPagesFromNL(
         .slice(0, 30);
       if (cleanTitle.length >= 2) {
         const url = `https://www.nl.go.kr/seoji/SearchApi.do?cert_key=${encodeURIComponent(nlKey)}&result_style=json&page_no=1&page_size=5&title=${encodeURIComponent(cleanTitle)}`;
-        const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(6000) });
+        const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(2500) });
         if (res.ok) {
           const data = await res.json();
           const docs = data.docs || data.item || [];
@@ -132,7 +144,7 @@ async function fetchDetailFromData4Library(
   if (!isbn13) return null;
   try {
     const url = `${DATA4LIBRARY_BASE}/srchDtlList?authKey=${encodeURIComponent(authKey)}&isbn13=${encodeURIComponent(isbn13)}&loaninfoYN=N&format=json`;
-    const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(6000) });
+    const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(2500) });
     if (!res.ok) return null;
     const data = await res.json();
     const detailList = data?.response?.detail;
@@ -156,13 +168,13 @@ export async function GET(request: Request) {
 
   const d4lKey = process.env.DATA4LIBRARY_API_KEY?.trim();
   const nlKey = process.env.NL_API_KEY?.trim();
+  const hasD4l = isValidApiKey(d4lKey, 'your_data4library');
+  const hasNl = isValidApiKey(nlKey, 'your_nl');
 
   // 0. API 연결 상태 확인 (키 원문 노출 없이 연결 여부만 반환, 캐시 금지)
   if (action === 'status') {
-    const data4libraryConnected = Boolean(d4lKey && !d4lKey.includes('your_data4library'));
-    const nlConnected = Boolean(nlKey && !nlKey.includes('your_nl'));
     return NextResponse.json(
-      { ok: true, data4libraryConnected, nlConnected },
+      { ok: true, data4libraryConnected: hasD4l, nlConnected: hasNl },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
   }
@@ -173,10 +185,10 @@ export async function GET(request: Request) {
     const title = searchParams.get('title') || '';
     const { isbn13, isbn10 } = extractIsbns(rawIsbn);
 
-    if (!nlKey || nlKey.includes('your_nl')) {
+    if (!hasNl || !nlKey) {
       return NextResponse.json({ ok: false, pages: 0 });
     }
-    const pages = await fetchTotalPagesFromNL(isbn13, isbn10, title, nlKey);
+    const pages = await fetchTotalPagesFromNL(isbn13, isbn10, title, nlKey, false);
     return NextResponse.json({ ok: true, pages });
   }
 
@@ -186,7 +198,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: '검색어를 입력해 주세요.' }, { status: 400 });
   }
 
-  if (d4lKey && !d4lKey.includes('your_data4library')) {
+  if (hasD4l && d4lKey) {
     try {
       const trimmedQuery = query.trim();
       const isIsbn = /^[0-9Xx-]{10,17}$/.test(trimmedQuery.replace(/\s/g, ''));
@@ -207,7 +219,7 @@ export async function GET(request: Request) {
           const searchUrl = `${DATA4LIBRARY_BASE}/srchBooks?authKey=${encodeURIComponent(d4lKey)}&${paramName}=${encodeURIComponent(trimmedQuery)}&pageNo=1&pageSize=${size}&format=json`;
           const response = await fetch(searchUrl, {
             cache: 'no-store',
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(8000),
           });
           if (!response.ok) {
             throw new Error(`도서관 정보나루 API 응답 오류: ${response.status}`);
@@ -237,48 +249,77 @@ export async function GET(request: Request) {
         rawDocs = rawDocs.slice(0, 12);
       }
 
-      const enrichedBooks = await Promise.all(
-        rawDocs.map(async (item: any, idx: number) => {
-          const { isbn13, isbn10 } = extractIsbns(item.isbn13 || item.isbn);
-          const title = String(item.bookname || item.title || '').trim();
-          let thumbnail = String(item.bookImageURL || '').trim();
-          let description = String(item.description || '').trim();
+      // 상세 설명/표지 보완 및 NL 쪽수 보강 전체에 3.5초 상한을 두어 지연 시 즉시 목록 반환
+      let nlTimedOut = false;
+      const detailMap = new Map<
+        number,
+        { description?: string; bookImageURL?: string; bookname?: string; authors?: string; publisher?: string } | null
+      >();
+      const pageMap = new Map<number, number>();
 
-          // 상위 6건은 srchDtlList로 상세 설명·표지 보완, 전체는 NL 쪽수 조회
-          const [detail, totalPages] = await Promise.all([
-            !isIsbn && idx < 6 && isbn13 && (!description || !thumbnail)
-              ? fetchDetailFromData4Library(isbn13, d4lKey)
-              : Promise.resolve(null),
-            nlKey && !nlKey.includes('your_nl')
-              ? fetchTotalPagesFromNL(isbn13, isbn10, title, nlKey)
-              : Promise.resolve(0),
-          ]);
+      if (rawDocs.length > 0) {
+        const enrichPromise = Promise.all(
+          rawDocs.map(async (item: any, idx: number) => {
+            const { isbn13, isbn10 } = extractIsbns(item.isbn13 || item.isbn);
+            const title = String(item.bookname || item.title || '').trim();
+            const hasThumb = Boolean(String(item.bookImageURL || '').trim());
+            const hasDesc = Boolean(String(item.description || '').trim());
 
-          if (detail) {
-            if (!thumbnail && detail.bookImageURL) thumbnail = detail.bookImageURL;
-            if (!description && detail.description) description = detail.description;
-          }
+            const [detail, totalPages] = await Promise.all([
+              !isIsbn && idx < 6 && isbn13 && (!hasDesc || !hasThumb)
+                ? fetchDetailFromData4Library(isbn13, d4lKey)
+                : Promise.resolve(null),
+              hasNl && nlKey
+                ? fetchTotalPagesFromNL(isbn13, isbn10, title, nlKey, true)
+                : Promise.resolve(0),
+            ]);
 
-          const { authorText, authorsArray } = normalizeAuthors(item.authors);
+            detailMap.set(idx, detail);
+            pageMap.set(idx, totalPages);
+          })
+        ).then(() => 'done' as const);
 
-          return {
-            title,
-            authors: authorsArray,
-            author: authorText,
-            publisher: String(item.publisher || '출판사 미상').trim(),
-            thumbnail,
-            coverUrl: thumbnail,
-            isbn: isbn13 || isbn10 || '',
-            isbn13,
-            isbn10,
-            total_pages: totalPages,
-            totalPages,
-            contents: description,
-            description,
-            publication_year: item.publication_year || '',
-          };
-        })
-      );
+        const timeoutPromise = new Promise<'timeout'>((resolve) =>
+          setTimeout(() => resolve('timeout'), 3500)
+        );
+        const outcome = await Promise.race([enrichPromise, timeoutPromise]);
+        if (outcome === 'timeout') {
+          nlTimedOut = true;
+        }
+      }
+
+      const enrichedBooks = rawDocs.map((item: any, idx: number) => {
+        const { isbn13, isbn10 } = extractIsbns(item.isbn13 || item.isbn);
+        const title = String(item.bookname || item.title || '').trim();
+        let thumbnail = String(item.bookImageURL || '').trim();
+        let description = String(item.description || '').trim();
+        const detail = detailMap.get(idx);
+        const totalPages = pageMap.get(idx) || 0;
+
+        if (detail) {
+          if (!thumbnail && detail.bookImageURL) thumbnail = detail.bookImageURL;
+          if (!description && detail.description) description = detail.description;
+        }
+
+        const { authorText, authorsArray } = normalizeAuthors(item.authors);
+
+        return {
+          title,
+          authors: authorsArray,
+          author: authorText,
+          publisher: String(item.publisher || '출판사 미상').trim(),
+          thumbnail,
+          coverUrl: thumbnail,
+          isbn: isbn13 || isbn10 || '',
+          isbn13,
+          isbn10,
+          total_pages: totalPages,
+          totalPages,
+          contents: description,
+          description,
+          publication_year: item.publication_year || '',
+        };
+      });
 
       return NextResponse.json({
         documents: enrichedBooks,
@@ -289,10 +330,22 @@ export async function GET(request: Request) {
           total_count: enrichedBooks.length,
         },
         sourceEngine: 'data4library+nl',
+        nlTimedOut,
       });
     } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      const isTimeout = msg.includes('timeout') || msg.includes('aborted');
       console.error('도서관 정보나루 도서 검색 실패:', err);
-      return NextResponse.json({ error: '도서 검색 중 오류가 발생했습니다.' }, { status: 500 });
+      if (isTimeout) {
+        return NextResponse.json(
+          { error: '도서 검색 응답이 지연되고 있습니다. 잠시 후 다시 시도하거나 직접 등록을 이용해 주세요.' },
+          { status: 504 }
+        );
+      }
+      return NextResponse.json(
+        { error: '도서 검색 중 일시적인 오류가 발생했습니다. 직접 등록을 이용해 주세요.' },
+        { status: 502 }
+      );
     }
   }
 

@@ -118,7 +118,9 @@ export default function GeminiKeyModal({ isOpen, onClose }: GeminiKeyModalProps)
         {/* 현재 상태 및 입력 폼 */}
         <form onSubmit={handleSave} className="space-y-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-neutral-700">Gemini API 키 입력</span>
+            <label htmlFor="gemini-api-key-input" className="font-bold text-neutral-700">
+              Gemini API 키 입력
+            </label>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                 savedKey
@@ -132,6 +134,7 @@ export default function GeminiKeyModal({ isOpen, onClose }: GeminiKeyModalProps)
 
           <div className="relative">
             <input
+              id="gemini-api-key-input"
               type={showKey ? 'text' : 'password'}
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}

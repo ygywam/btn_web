@@ -14,6 +14,7 @@ import {
   Lock,
   Globe,
 } from 'lucide-react';
+import { getBookProgressPercent, getBookReadPages, getTotalPagesRead } from '@/lib/readingStats';
 import type { Book, Post } from '@/types/database';
 
 export type StatsDetailType = 'READING' | 'COMPLETED' | 'QUOTES' | 'PAGES';
@@ -55,8 +56,8 @@ export default function StatsDetailModal({
   const quotePosts = posts.filter(
     (p) => p.post_type === 'QUOTE' || Boolean(p.quote && p.quote.trim())
   );
-  const pageBooks = [...books].sort((a, b) => (b.current_page || 0) - (a.current_page || 0));
-  const totalPagesRead = books.reduce((sum, b) => sum + (b.current_page || 0), 0);
+  const pageBooks = [...books].sort((a, b) => getBookReadPages(b) - getBookReadPages(a));
+  const totalPagesRead = getTotalPagesRead(books);
   const bookMap = new Map(books.map((b) => [b.id, b]));
 
   const headerConfig: Record<
@@ -92,10 +93,8 @@ export default function StatsDetailModal({
   const meta = headerConfig[detailType];
 
   const renderBookRow = (book: Book, showProgressActions: boolean) => {
-    const pct =
-      book.total_pages > 0
-        ? Math.min(100, Math.round((book.current_page / book.total_pages) * 100))
-        : 0;
+    const readPages = getBookReadPages(book);
+    const pct = getBookProgressPercent(book);
     return (
       <div
         key={book.id}
@@ -125,7 +124,7 @@ export default function StatsDetailModal({
                 />
               </div>
               <span className="text-[11px] font-bold text-neutral-700 whitespace-nowrap">
-                {book.current_page.toLocaleString()} / {book.total_pages > 0 ? `${book.total_pages.toLocaleString()}p` : '?p'} ({pct}%)
+                {readPages.toLocaleString()} / {book.total_pages > 0 ? `${book.total_pages.toLocaleString()}p` : '?p'} ({pct}%)
               </span>
             </div>
           </div>

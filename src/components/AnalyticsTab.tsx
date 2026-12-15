@@ -2,16 +2,30 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { BookOpen, Sparkles, TrendingUp, Bookmark, Award, Search, Loader2, ArrowRight, UserCheck } from 'lucide-react';
-import { buildAiRequestHeaders } from '@/lib/userGeminiKey';
+import {
+  BookOpen,
+  Sparkles,
+  TrendingUp,
+  Bookmark,
+  Award,
+  Search,
+  Loader2,
+  ArrowRight,
+  UserCheck,
+  KeyRound,
+} from 'lucide-react';
+import { buildAiRequestHeaders, getUserGeminiKey } from '@/lib/userGeminiKey';
+import { getTotalPagesRead } from '@/lib/readingStats';
 import type { Book, Post } from '@/types/database';
 import type { StatsDetailType } from '@/components/StatsDetailModal';
 
 interface AnalyticsTabProps {
   books: Book[];
   posts: Post[];
+  isLoading?: boolean;
   onSearchBook: (bookTitle: string) => void;
   onSelectStat?: (type: StatsDetailType) => void;
+  onOpenGeminiKey?: () => void;
 }
 
 interface AiReport {
@@ -25,23 +39,32 @@ interface AiReport {
   }>;
 }
 
-export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat }: AnalyticsTabProps) {
+export default function AnalyticsTab({
+  books,
+  posts,
+  isLoading = false,
+  onSearchBook,
+  onSelectStat,
+  onOpenGeminiKey,
+}: AnalyticsTabProps) {
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [aiReport, setAiReport] = useState<AiReport | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [needsGeminiKey, setNeedsGeminiKey] = useState(false);
 
-  // 기본 통계 계산
+  // 기본 통계 계산 (공통 기준 사용)
   const completedBooks = books.filter((b) => b.status === 'COMPLETED');
   const readingBooks = books.filter((b) => b.status === 'READING');
   const quotesCount = posts.filter(
     (p) => p.post_type === 'QUOTE' || Boolean(p.quote && p.quote.trim())
   ).length;
-  const totalPagesRead = books.reduce((acc, cur) => acc + (cur.current_page || 0), 0);
+  const totalPagesRead = getTotalPagesRead(books);
 
   // AI 분석 요청
   const handleGenerateAnalysis = async () => {
     setIsLoadingAi(true);
     setAiError(null);
+    setNeedsGeminiKey(false);
     try {
       const res = await fetch('/api/ai/analytics', {
         method: 'POST',
@@ -50,7 +73,14 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || 'AI 독서 성향 분석에 실패했습니다.');
+        if (data.needsUserKey || res.status === 401 || !getUserGeminiKey()) {
+          setNeedsGeminiKey(true);
+        }
+        throw new Error(
+          data.needsUserKey
+            ? 'AI 기능을 쓰려면 Gemini API 키 설정에서 개인 키를 입력해 주세요.'
+            : data.error || 'AI 독서 성향 분석에 실패했습니다.'
+        );
       }
       if (!data.profileSummary || !Array.isArray(data.recommendations)) {
         throw new Error('AI 분석 결과 형식이 올바르지 않습니다. 다시 시도해 주세요.');
@@ -78,7 +108,6 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
-      
       {/* 1. 상단 통계 요약 카드 4종 (클릭 시 세부 내역 모달 열기) */}
       <div data-tour="analytics-section" className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <button
@@ -89,7 +118,9 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
           <div className="w-9 h-9 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-800 mb-2">
             <Award className="w-5 h-5" />
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">{completedBooks.length}권</div>
+          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">
+            {isLoading ? '·' : `${completedBooks.length}권`}
+          </div>
           <div className="flex items-center justify-between text-xs text-neutral-500 font-medium">
             <span>완독한 도서</span>
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-emerald-600 transition-opacity" />
@@ -104,7 +135,9 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
           <div className="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center text-amber-800 mb-2">
             <BookOpen className="w-5 h-5" />
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">{readingBooks.length}권</div>
+          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">
+            {isLoading ? '·' : `${readingBooks.length}권`}
+          </div>
           <div className="flex items-center justify-between text-xs text-neutral-500 font-medium">
             <span>읽고 있는 도서</span>
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-amber-600 transition-opacity" />
@@ -119,7 +152,9 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
           <div className="w-9 h-9 rounded-xl bg-blue-100 flex items-center justify-center text-blue-800 mb-2">
             <TrendingUp className="w-5 h-5" />
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">{totalPagesRead.toLocaleString()}p</div>
+          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">
+            {isLoading ? '·' : `${totalPagesRead.toLocaleString()}p`}
+          </div>
           <div className="flex items-center justify-between text-xs text-neutral-500 font-medium">
             <span>누적 읽은 쪽수</span>
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-blue-600 transition-opacity" />
@@ -134,7 +169,9 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
           <div className="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center text-amber-800 mb-2">
             <Bookmark className="w-5 h-5" />
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">{quotesCount}개</div>
+          <div className="text-xl sm:text-2xl font-extrabold text-neutral-900">
+            {isLoading ? '·' : `${quotesCount}개`}
+          </div>
           <div className="flex items-center justify-between text-xs text-neutral-500 font-medium">
             <span>수집한 문장</span>
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-amber-600 transition-opacity" />
@@ -160,6 +197,7 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
           </div>
 
           <button
+            type="button"
             onClick={handleGenerateAnalysis}
             disabled={isLoadingAi}
             className="touch-target px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-2xl shadow-sm flex items-center justify-center gap-2 transition-all flex-shrink-0"
@@ -181,9 +219,23 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
         {aiError && (
           <div
             role="alert"
-            className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-800 leading-relaxed"
+            className={`p-3.5 rounded-2xl border text-xs sm:text-sm leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+              needsGeminiKey
+                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
           >
-            {aiError}
+            <span>{aiError}</span>
+            {needsGeminiKey && onOpenGeminiKey && (
+              <button
+                type="button"
+                onClick={onOpenGeminiKey}
+                className="touch-target px-3.5 py-1.5 rounded-xl bg-[#2d6a4f] hover:bg-[#1b4332] text-white font-bold text-xs inline-flex items-center gap-1.5 flex-shrink-0"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Gemini API 키 설정</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -253,7 +305,7 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
             </h3>
           </div>
           <span className="text-xs text-neutral-400">
-            진도율 100% 도달 시 자동 등록
+            진도율 100% 또는 완독 지정 시 등록
           </span>
         </div>
 
@@ -317,7 +369,6 @@ export default function AnalyticsTab({ books, posts, onSearchBook, onSelectStat 
           </div>
         </div>
       )}
-
     </div>
   );
 }

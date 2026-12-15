@@ -140,8 +140,7 @@ ${postsSummary || '아직 수집된 문장이나 메모가 없습니다.'}
     } else {
       return NextResponse.json(
         {
-          error:
-            '개인 Gemini 무료 API 키가 연결되지 않았습니다. 상단 [AI 키] 버튼에서 무료 키를 발급해 내 브라우저에 저장해 주세요.',
+          error: 'AI 기능을 쓰려면 Gemini API 키 설정에서 개인 키를 입력해 주세요.',
           needsUserKey: true,
         },
         { status: 401 }

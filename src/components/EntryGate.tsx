@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
-import { BookOpen, Sparkles, Camera, Lock, Loader2, ArrowRight } from 'lucide-react';
+import { BookOpen, Sparkles, Camera, Lock, Loader2, ArrowRight, Calendar, Award } from 'lucide-react';
 import { WebGLShader } from '@/components/ui/web-gl-shader';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import AuthForm from '@/components/AuthForm';
 import type { Profile } from '@/types/database';
 
 interface EntryGateProps {
+  defaultMode?: 'LOGIN' | 'SIGNUP';
   onSuccess: (profile: Profile) => void;
 }
 
@@ -15,7 +16,7 @@ interface EntryGateProps {
  * 앱 최초 진입 시 표시되는 WebGL 셰이더 배경의 "Tuning Your Life" 온보딩·계정 생성 화면
  * 로그인 성공 시 브라우저(localStorage 및 Supabase 세션)에 저장되어 재진입 시 생략됨
  */
-export default function EntryGate({ onSuccess }: EntryGateProps) {
+export default function EntryGate({ defaultMode = 'SIGNUP', onSuccess }: EntryGateProps) {
   return (
     <div className="relative min-h-screen w-full bg-black text-white flex flex-col items-center justify-center px-3 py-8 sm:p-6 overflow-x-hidden">
       {/* Three.js WebGL 음향 파동 셰이더 배경 */}
@@ -81,7 +82,7 @@ export default function EntryGate({ onSuccess }: EntryGateProps) {
           {/* 첫 화면 통합 계정 생성 / 로그인 카드 */}
           <div className="max-w-md mx-auto bg-zinc-950/75 border border-white/15 rounded-2xl p-4 sm:p-6 shadow-xl">
             <AuthForm
-              defaultMode="SIGNUP"
+              defaultMode={defaultMode}
               theme="dark"
               showNicknameOnSignup={true}
               onSuccess={onSuccess}
@@ -106,6 +107,37 @@ export default function EntryGate({ onSuccess }: EntryGateProps) {
               )}
             />
           </div>
+
+          {/* 가입 전 서비스 화면 미리보기 */}
+          <section aria-label="북튜닝 주요 기능 미리보기" className="mt-7 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>개인 서재 & 진도율</span>
+              </div>
+              <p className="text-[11px] text-neutral-300/90 leading-relaxed">
+                도서 검색으로 총 쪽수를 자동 불러오고, 읽은 쪽수에 따라 진도율과 완독 상태를 관리합니다.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>독서 캘린더 & 문장 수집</span>
+              </div>
+              <p className="text-[11px] text-neutral-300/90 leading-relaxed">
+                날짜별 독서 기록을 달력에 모으고, 기본 비공개로 문장과 단상을 안전하게 보관합니다.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                <Award className="w-3.5 h-3.5" />
+                <span>완독 도감 & AI 분석</span>
+              </div>
+              <p className="text-[11px] text-neutral-300/90 leading-relaxed">
+                끝까지 읽은 책은 도감에 모이고, 개인 Gemini 키를 연결하면 AI 감상문과 도서 추천을 받습니다.
+              </p>
+            </div>
+          </section>
 
           {/* 하단 운영자 정보 및 방침·약관 링크 */}
           <div className="mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-neutral-400">
