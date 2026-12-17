@@ -19,6 +19,18 @@ function isValidKey(raw?: string | null, placeholder?: string): boolean {
   return true;
 }
 
+function isMissingTableError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const code = (error.code || '').toUpperCase();
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('could not find the table') ||
+    msg.includes('does not exist')
+  );
+}
+
 /**
  * 회원 탈퇴 API: 본인 인증 토큰을 검증한 뒤 계정과 연결된 모든 데이터(comments, likes, posts, books, profiles, auth.users)를 즉시 영구 삭제
  */
@@ -68,30 +80,59 @@ export async function POST(req: Request) {
       const userId = user.id;
 
       // 외래키·공개 피드 잔존 방지를 위해 종속 테이블 순서대로 즉시 삭제
-      const deleteSteps = [
-        adminClient.from('comments').delete().eq('user_id', userId),
-        adminClient.from('likes').delete().eq('user_id', userId),
-        adminClient.from('posts').delete().eq('user_id', userId),
-        adminClient.from('books').delete().eq('user_id', userId),
-        adminClient.from('profiles').delete().eq('id', userId),
-      ];
+      const deleteTargets = [
+        { table: 'comments', column: 'user_id' },
+        { table: 'likes', column: 'user_id' },
+        { table: 'posts', column: 'user_id' },
+        { table: 'books', column: 'user_id' },
+        { table: 'profiles', column: 'id' },
+      ] as const;
 
-      for (const op of deleteSteps) {
-        const { error: stepError } = await op;
-        if (stepError) {
-          console.error('[회원 탈퇴 DB 삭제 오류]', stepError.message);
-          return NextResponse.json(
-            { error: '계정 데이터를 삭제하는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' },
-            { status: 500 }
-          );
+      for (const target of deleteTargets) {
+        const { error: stepError } = await adminClient
+          .from(target.table)
+          .delete()
+          .eq(target.column, userId);
+
+        if (!stepError) continue;
+
+        if (isMissingTableError(stepError)) {
+          console.warn(`[회원 탈퇴 테이블 생략] table=${target.table} code=${stepError.code || ''}`);
+          continue;
         }
+
+        console.error(
+          `[회원 탈퇴 DB 삭제 오류] table=${target.table} code=${stepError.code || ''} msg=${stepError.message}`
+        );
+
+        // Admin 삭제 단계에서 예기치 못한 제약 오류가 발생한 경우 사용자 토큰 기반 RPC 폴백 1회 시도
+        const fallbackClient = createClient(supabaseUrl, supabaseAnonKey, {
+          global: { headers: { Authorization: `Bearer ${token}` } },
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { error: rpcFallbackError } = await fallbackClient.rpc('delete_my_account');
+        if (!rpcFallbackError) {
+          return NextResponse.json({
+            ok: true,
+            deletedAt: new Date().toISOString(),
+          });
+        }
+
+        return NextResponse.json(
+          {
+            error: `계정 데이터를 삭제하는 중 오류가 발생했습니다 (${target.table}: ${stepError.code || 'DB_ERROR'}). 잠시 후 다시 시도해 주세요.`,
+          },
+          { status: 500 }
+        );
       }
 
       const { error: deleteUserError } = await adminClient.auth.admin.deleteUser(userId);
       if (deleteUserError) {
-        console.error('[회원 탈퇴 Auth 삭제 오류]', deleteUserError.message);
+        console.error('[회원 탈퇴 Auth 삭제 오류]', deleteUserError.status, deleteUserError.message);
         return NextResponse.json(
-          { error: '인증 계정을 삭제하는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' },
+          {
+            error: `인증 계정을 삭제하는 중 오류가 발생했습니다 (AUTH_${deleteUserError.status || 'ERROR'}). 잠시 후 다시 시도해 주세요.`,
+          },
           { status: 500 }
         );
       }
