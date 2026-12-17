@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { BookOpen, Sparkles, Camera, Lock, Loader2, ArrowRight, Calendar, Award } from 'lucide-react';
+import { BookOpen, Sparkles, Camera, Lock, Loader2, ArrowRight, Calendar, Award, CheckCircle2 } from 'lucide-react';
 import { WebGLShader } from '@/components/ui/web-gl-shader';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import AuthForm from '@/components/AuthForm';
@@ -9,6 +9,7 @@ import type { Profile } from '@/types/database';
 
 interface EntryGateProps {
   defaultMode?: 'LOGIN' | 'SIGNUP';
+  noticeMessage?: string;
   onSuccess: (profile: Profile) => void;
 }
 
@@ -16,7 +17,7 @@ interface EntryGateProps {
  * 앱 최초 진입 시 표시되는 WebGL 셰이더 배경의 "Tuning Your Life" 온보딩·계정 생성 화면
  * 로그인 성공 시 브라우저(localStorage 및 Supabase 세션)에 저장되어 재진입 시 생략됨
  */
-export default function EntryGate({ defaultMode = 'SIGNUP', onSuccess }: EntryGateProps) {
+export default function EntryGate({ defaultMode = 'SIGNUP', noticeMessage, onSuccess }: EntryGateProps) {
   return (
     <div className="relative min-h-screen w-full bg-black text-white flex flex-col items-center justify-center px-3 py-8 sm:p-6 overflow-x-hidden">
       {/* Three.js WebGL 음향 파동 셰이더 배경 */}
@@ -80,7 +81,16 @@ export default function EntryGate({ defaultMode = 'SIGNUP', onSuccess }: EntryGa
           </div>
 
           {/* 첫 화면 통합 계정 생성 / 로그인 카드 */}
-          <div className="max-w-md mx-auto bg-zinc-950/75 border border-white/15 rounded-2xl p-4 sm:p-6 shadow-xl">
+          <div className="max-w-md mx-auto bg-zinc-950/75 border border-white/15 rounded-2xl p-4 sm:p-6 shadow-xl space-y-3.5">
+            {noticeMessage && (
+              <div
+                role="status"
+                className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-xs leading-relaxed flex items-start gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <span>{noticeMessage}</span>
+              </div>
+            )}
             <AuthForm
               defaultMode={defaultMode}
               theme="dark"

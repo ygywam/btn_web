@@ -1,7 +1,15 @@
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { clearUserGeminiKey } from '@/lib/userGeminiKey';
 import type { Profile } from '@/types/database';
 
 export const PROFILE_STORAGE_KEY = 'booktuning_user_profile';
+export const DELETE_REAUTH_STORAGE_KEY = 'booktuning_delete_reauth_pending';
+
+export interface AuthAccountMeta {
+  email: string | null;
+  provider: 'email' | 'google' | 'local';
+  createdAt: string | null;
+}
 
 export type AuthResult =
   | { status: 'SUCCESS'; profile: Profile }
@@ -420,5 +428,210 @@ export async function signOutUser(): Promise<void> {
     } catch {
       // 오프라인 상태에서도 로컬 세션은 즉시 정리됨
     }
+  }
+}
+
+/**
+ * 현재 로그인 계정의 이메일, 가입일, 로그인 공급자(이메일 / Google / 로컬) 조회
+ */
+export async function getCurrentAuthMeta(
+  fallbackProfile?: Profile | null
+): Promise<AuthAccountMeta> {
+  if (!isSupabaseConfigured) {
+    return {
+      email: null,
+      provider: 'local',
+      createdAt: fallbackProfile?.created_at || null,
+    };
+  }
+
+  try {
+    const {
+      data: { user: fetchedUser },
+    } = await supabase.auth.getUser();
+    let user = fetchedUser;
+    if (!user) {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      user = session?.user ?? null;
+    }
+    if (!user) {
+      return {
+        email: null,
+        provider: 'email',
+        createdAt: fallbackProfile?.created_at || null,
+      };
+    }
+
+    const providers: string[] = [];
+    if (Array.isArray(user.identities)) {
+      user.identities.forEach((id) => {
+        if (id?.provider) providers.push(id.provider);
+      });
+    }
+    if (typeof user.app_metadata?.provider === 'string') {
+      providers.push(user.app_metadata.provider);
+    }
+    const isGoogleOnly =
+      providers.includes('google') && !providers.includes('email');
+
+    return {
+      email: user.email || null,
+      provider: isGoogleOnly ? 'google' : 'email',
+      createdAt: user.created_at || fallbackProfile?.created_at || null,
+    };
+  } catch {
+    return {
+      email: null,
+      provider: 'email',
+      createdAt: fallbackProfile?.created_at || null,
+    };
+  }
+}
+
+/**
+ * 이메일 가입자 회원 탈퇴 전 비밀번호 재인증
+ */
+export async function reauthenticateWithPassword(
+  email: string,
+  password: string
+): Promise<void> {
+  const cleanEmail = email.trim();
+  if (!password) {
+    throw new Error('현재 비밀번호를 입력해 주세요.');
+  }
+
+  if (!isSupabaseConfigured) {
+    return;
+  }
+
+  if (!cleanEmail) {
+    throw new Error('계정 이메일 정보를 확인할 수 없습니다. 다시 로그인한 뒤 시도해 주세요.');
+  }
+
+  const { error } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password,
+  });
+
+  if (error) {
+    throw new Error(
+      translateAuthError(error, '비밀번호가 일치하지 않습니다. 다시 확인해 주세요.')
+    );
+  }
+}
+
+/**
+ * Google 가입자 회원 탈퇴 전 Google 계정 재인증 플로우 시작
+ */
+export async function startGoogleReauthForDeletion(): Promise<void> {
+  if (!isSupabaseConfigured) return;
+
+  if (typeof window !== 'undefined') {
+    sessionStorage.setItem(DELETE_REAUTH_STORAGE_KEY, String(Date.now()));
+  }
+
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${window.location.origin}/?reauth=delete`,
+      queryParams: {
+        prompt: 'select_account',
+      },
+    },
+  });
+
+  if (error) {
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(DELETE_REAUTH_STORAGE_KEY);
+    }
+    throw new Error(
+      translateAuthError(error, 'Google 본인 확인을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    );
+  }
+}
+
+/**
+ * Google 재인증 완료 플래그 확인 및 소비 (기본 5분 유효)
+ */
+export function consumeGoogleReauthPending(maxAgeMs = 5 * 60 * 1000): boolean {
+  if (typeof window === 'undefined') return false;
+  const raw = sessionStorage.getItem(DELETE_REAUTH_STORAGE_KEY);
+  if (!raw) return false;
+  sessionStorage.removeItem(DELETE_REAUTH_STORAGE_KEY);
+  const ts = Number(raw);
+  if (!Number.isFinite(ts)) return false;
+  return Date.now() - ts <= maxAgeMs;
+}
+
+/**
+ * 탈퇴 시 브라우저에 남아 있는 북튜닝 관련 로컬 데이터(서재·기록·개인 Gemini 키 등) 일괄 삭제
+ */
+export function clearAllLocalBookTuningData(): void {
+  if (typeof window === 'undefined') return;
+  clearProfileStorage();
+  clearUserGeminiKey();
+  const keysToRemove = [
+    'booktuning_books_data',
+    'booktuning_posts_data',
+    'booktuning_coachmark_done',
+    'booktuning_has_visited_auth',
+    'booktuning_promo_dismissed',
+  ];
+  keysToRemove.forEach((key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // 스토리지 접근 예외 무시
+    }
+  });
+  try {
+    sessionStorage.removeItem(DELETE_REAUTH_STORAGE_KEY);
+  } catch {
+    // 무시
+  }
+}
+
+/**
+ * 회원 탈퇴 실행: Supabase Auth 계정 및 연결 데이터 영구 삭제 후 로컬 데이터 정리
+ */
+export async function deleteCurrentAccount(): Promise<void> {
+  if (!isSupabaseConfigured) {
+    clearAllLocalBookTuningData();
+    return;
+  }
+
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession();
+
+  if (sessionError || !session?.access_token) {
+    throw new Error('로그인 세션이 만료되었습니다. 다시 로그인한 뒤 탈퇴를 진행해 주세요.');
+  }
+
+  const res = await fetch('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      typeof payload?.error === 'string' && payload.error
+        ? payload.error
+        : '회원 탈퇴 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.'
+    );
+  }
+
+  clearAllLocalBookTuningData();
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // 이미 계정이 삭제되어 signOut이 실패해도 로컬 세션은 정리됨
   }
 }

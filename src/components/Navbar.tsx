@@ -169,8 +169,8 @@ export default function Navbar({
                 data-tour="nickname-btn"
                 onClick={onOpenNickname}
                 className="group touch-target flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/90 hover:bg-amber-50 border border-[#E8E3D5] hover:border-amber-300 text-xs font-semibold text-neutral-800 transition-colors"
-                title="클릭하여 닉네임 변경"
-                aria-label={`닉네임 변경 (현재 ${profile.nickname})`}
+                title="클릭하여 닉네임 변경 · 백업 · 계정 설정"
+                aria-label={`닉네임 변경 및 계정 설정 (현재 ${profile.nickname})`}
               >
                 <User className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
                 <span className="max-w-[92px] sm:max-w-[110px] truncate">{profile.nickname}</span>

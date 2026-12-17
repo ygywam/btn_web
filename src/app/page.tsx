@@ -10,6 +10,7 @@ import GeminiKeyModal from '@/components/GeminiKeyModal';
 import AddPostModal from '@/components/AddPostModal';
 import AuthModal from '@/components/AuthModal';
 import NicknameModal from '@/components/NicknameModal';
+import AccountDeleteModal from '@/components/AccountDeleteModal';
 import HomeTab from '@/components/HomeTab';
 import LibraryDockTab from '@/components/LibraryDockTab';
 import DexTab from '@/components/DexTab';
@@ -23,7 +24,7 @@ import ConfirmModal from '@/components/ConfirmModal';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { Plus, Compass, MessageSquare, Lock, BookOpen } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { saveProfileToStorage } from '@/lib/auth';
+import { consumeGoogleReauthPending, saveProfileToStorage } from '@/lib/auth';
 import { getUserGeminiKey } from '@/lib/userGeminiKey';
 import { useBookTuningData } from '@/lib/useBookTuningData';
 import type { Book, Post } from '@/types/database';
@@ -59,8 +60,12 @@ export default function HomePage() {
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
   const [statsDetailType, setStatsDetailType] = useState<StatsDetailType | null>(null);
 
-  // 확인 모달 상태
+  // 확인 및 탈퇴 모달 상태
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+  const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
+  const [deleteModalInitialStep, setDeleteModalInitialStep] = useState<1 | 2 | 3>(1);
+  const [googleReauthDone, setGoogleReauthDone] = useState(false);
+  const [accountDeletedMessage, setAccountDeletedMessage] = useState('');
   const [deleteBookTarget, setDeleteBookTarget] = useState<Book | null>(null);
   const [deletePostTarget, setDeletePostTarget] = useState<Post | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -70,8 +75,20 @@ export default function HomePage() {
     const syncKey = () => setHasGeminiKey(Boolean(getUserGeminiKey()));
     window.addEventListener('booktuning-gemini-key-changed', syncKey);
 
-    if (typeof window !== 'undefined' && localStorage.getItem(AUTH_VISITED_STORAGE_KEY)) {
-      setEntryDefaultMode('LOGIN');
+    if (typeof window !== 'undefined') {
+      if (localStorage.getItem(AUTH_VISITED_STORAGE_KEY)) {
+        setEntryDefaultMode('LOGIN');
+      }
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('reauth') === 'delete') {
+        url.searchParams.delete('reauth');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        if (consumeGoogleReauthPending()) {
+          setDeleteModalInitialStep(3);
+          setGoogleReauthDone(true);
+          setIsDeleteAccountOpen(true);
+        }
+      }
     }
     return () => window.removeEventListener('booktuning-gemini-key-changed', syncKey);
   }, []);
@@ -87,6 +104,7 @@ export default function HomePage() {
     dataError,
     loadCloudData,
     handleSignOut,
+    handleAccountDeletedLocal,
     handleAddBook,
     handleUpdateBook,
     handleDeleteBook,
@@ -168,16 +186,32 @@ export default function HomePage() {
     if (typeof window !== 'undefined') {
       localStorage.setItem(AUTH_VISITED_STORAGE_KEY, '1');
     }
+    setAccountDeletedMessage('');
     setProfile(p);
   };
 
   const handleConfirmSignOut = async () => {
     await handleSignOut();
+    setAccountDeletedMessage('');
     setEntryDefaultMode('LOGIN');
     if (typeof window !== 'undefined') {
       localStorage.setItem(AUTH_VISITED_STORAGE_KEY, '1');
     }
     setIsLogoutConfirmOpen(false);
+  };
+
+  const handleAccountDeleted = () => {
+    setIsDeleteAccountOpen(false);
+    setDeleteModalInitialStep(1);
+    setGoogleReauthDone(false);
+    setIsNicknameOpen(false);
+    setDetailBookId(null);
+    setDetailPostId(null);
+    handleAccountDeletedLocal();
+    setEntryDefaultMode('LOGIN');
+    setAccountDeletedMessage(
+      '회원 탈퇴가 완료되었습니다. 계정과 모든 독서 기록·서재 데이터가 즉시 영구 삭제되었습니다.'
+    );
   };
 
   const handleConfirmDeleteBook = async () => {
@@ -216,6 +250,7 @@ export default function HomePage() {
     return (
       <EntryGate
         defaultMode={entryDefaultMode}
+        noticeMessage={accountDeletedMessage}
         onSuccess={handleAuthSuccess}
       />
     );
@@ -576,6 +611,8 @@ export default function HomePage() {
           isOpen={isNicknameOpen}
           onClose={() => setIsNicknameOpen(false)}
           currentProfile={profile}
+          books={books}
+          allPosts={posts}
           onSaved={(updated) => {
             saveProfileToStorage(updated);
             setProfile(updated);
@@ -585,8 +622,28 @@ export default function HomePage() {
               )
             );
           }}
+          onOpenDeleteAccount={() => {
+            setDeleteModalInitialStep(1);
+            setGoogleReauthDone(false);
+            setIsDeleteAccountOpen(true);
+          }}
         />
       </ErrorBoundary>
+
+      <AccountDeleteModal
+        isOpen={isDeleteAccountOpen}
+        profile={profile}
+        books={books}
+        allPosts={posts}
+        initialStep={deleteModalInitialStep}
+        googleReauthCompleted={googleReauthDone}
+        onClose={() => {
+          setIsDeleteAccountOpen(false);
+          setDeleteModalInitialStep(1);
+          setGoogleReauthDone(false);
+        }}
+        onDeleted={handleAccountDeleted}
+      />
 
       <BookReportModal
         isOpen={isReportOpen}

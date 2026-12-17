@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { Book, BookStatus, Comment, Post, PostType, Profile } from '@/types/database';
+import type { Book, BookStatus, Comment, Like, Post, PostType, Profile } from '@/types/database';
 
 export interface CreateBookInput {
   title: string;
@@ -101,6 +101,34 @@ export async function deleteBookDb(bookId: string, userId: string): Promise<void
     .eq('user_id', userId);
 
   if (error) throw error;
+}
+
+/**
+ * 본인 계정이 작성한 댓글 목록 조회 (백업/내보내기용)
+ */
+export async function fetchUserComments(userId: string): Promise<Comment[]> {
+  const { data, error } = await supabase
+    .from('comments')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as Comment[];
+}
+
+/**
+ * 본인 계정이 누른 좋아요 목록 조회 (백업/내보내기용)
+ */
+export async function fetchUserLikes(userId: string): Promise<Like[]> {
+  const { data, error } = await supabase
+    .from('likes')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as Like[];
 }
 
 /**
@@ -282,6 +310,34 @@ export async function deletePostDb(postId: string, userId: string): Promise<void
 }
 
 /**
+ * 본인 계정이 작성한 댓글 목록 조회 (백업/내보내기용)
+ */
+export async function fetchUserComments(userId: string): Promise<Comment[]> {
+  const { data, error } = await supabase
+    .from('comments')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as Comment[];
+}
+
+/**
+ * 본인 계정이 누른 좋아요 목록 조회 (백업/내보내기용)
+ */
+export async function fetchUserLikes(userId: string): Promise<Like[]> {
+  const { data, error } = await supabase
+    .from('likes')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as Like[];
+}
+
+/**
  * 피드 좋아요 토글 (likes 테이블 삽입/삭제)
  */
 export async function togglePostLikeDb(
@@ -381,4 +437,32 @@ export async function deletePostComment(commentId: string, userId: string): Prom
     .eq('user_id', userId);
 
   if (error) throw error;
+}
+
+/**
+ * 본인 계정이 작성한 댓글 목록 조회 (백업/내보내기용)
+ */
+export async function fetchUserComments(userId: string): Promise<Comment[]> {
+  const { data, error } = await supabase
+    .from('comments')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as Comment[];
+}
+
+/**
+ * 본인 계정이 누른 좋아요 목록 조회 (백업/내보내기용)
+ */
+export async function fetchUserLikes(userId: string): Promise<Like[]> {
+  const { data, error } = await supabase
+    .from('likes')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as Like[];
 }

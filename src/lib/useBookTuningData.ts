@@ -143,6 +143,12 @@ export function useBookTuningData() {
     setPosts([]);
   };
 
+  const handleAccountDeletedLocal = () => {
+    setProfile(null);
+    setBooks([]);
+    setPosts([]);
+  };
+
   const handleAddBook = async (newBookData: {
     title: string;
     authors: string;
@@ -568,6 +574,7 @@ export function useBookTuningData() {
     dataError,
     loadCloudData,
     handleSignOut,
+    handleAccountDeletedLocal,
     handleAddBook,
     handleUpdateBook,
     handleDeleteBook,

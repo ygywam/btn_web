@@ -30,7 +30,7 @@ export default function PrivacyPage() {
             </h1>
           </div>
           <p className="text-xs text-neutral-500">
-            시행일자: 2026년 11월 11일 · 「개인정보 보호법」 제30조 기준 준용
+            시행일자: 2026년 11월 11일 · 최종 개정: 2026년 12월 17일 · 「개인정보 보호법」 제30조 기준 준용
           </p>
         </div>
 
@@ -110,15 +110,21 @@ export default function PrivacyPage() {
             <h2 className="font-bold text-sm sm:text-base text-neutral-900 border-b border-neutral-100 pb-1.5">
               제4조 (처리·보유 기간 및 파기 절차와 방법)
             </h2>
-            <ul className="list-disc pl-5 space-y-1 text-neutral-600">
+            <ul className="list-disc pl-5 space-y-1.5 text-neutral-600">
               <li>
-                <strong>계정 및 닉네임 정보:</strong> 회원 탈퇴 또는 삭제 요청 시까지 보유하며, 요청 접수 후 지체 없이 복구 불가능한 방식으로 영구 삭제합니다.
+                <strong>보유 기간 및 즉시 파기 원칙:</strong> 계정·프로필·서재 도서·독서 기록(비공개 및 공개)·감상문·댓글·좋아요는 이용자가 앱 내 <strong>[상단 닉네임 버튼 → 회원 탈퇴]</strong>를 완료할 때까지 보유하며, <strong>별도의 보관 유예 기간(예: 30일 보관) 없이 탈퇴 완료 즉시 복구 불가능한 방식으로 영구 삭제</strong>합니다.
               </li>
               <li>
-                <strong>브라우저 로컬 저장 데이터:</strong> 로그아웃하거나 브라우저 저장소(캐시·사이트 데이터)를 지우면 기기에서 즉시 삭제됩니다.
+                <strong>파기 대상 범위:</strong> 탈퇴 시 Supabase Auth 인증 계정, 프로필(`profiles`), 서재 도서(`books`), 비공개·공개 피드 기록(`posts`), 댓글(`comments`), 좋아요(`likes`)가 DB에서 즉시 삭제되며, 공개 피드에 노출되었던 본인 기록과 댓글도 함께 사라집니다. 또한 브라우저에 저장된 개인 Gemini API 키 등 로컬 저장 데이터도 즉시 삭제됩니다.
               </li>
               <li>
-                <strong>OCR 이미지 및 AI 요청 본문:</strong> 텍스트 추출 및 감상문 생성을 위한 일회성 응답 처리에만 사용하며, 서비스 자체 서버에 이미지나 로그로 별도 장기 보관하지 않습니다.
+                <strong>법령상 별도 보관 정보:</strong> 북튜닝은 결제·유료 거래를 제공하지 않는 무료 비영리 서비스로 대금결제·계약·소비자 분쟁 기록을 수집하지 않으므로, 회원 탈퇴 후 법령에 따라 별도로 분리 보관하는 개인정보가 없습니다.
+              </li>
+              <li>
+                <strong>탈퇴 후 재가입 안내:</strong> 탈퇴 완료 후 동일한 이메일 주소로 새로 가입할 수 있으나, 이미 영구 파기된 기존 서재·독서 기록은 복구되지 않습니다.
+              </li>
+              <li>
+                <strong>OCR 이미지 및 AI 요청 본문:</strong> 텍스트 추출 및 감상문 생성을 위한 일회성 응답 처리에만 사용하며, 서비스 자체 서버에 이미지나 로그로 별도 보관하지 않습니다.
               </li>
             </ul>
           </section>
@@ -166,11 +172,20 @@ export default function PrivacyPage() {
             <h2 className="font-bold text-sm sm:text-base text-neutral-900 border-b border-neutral-100 pb-1.5">
               제7조 (정보주체의 권리·의무 및 행사 방법)
             </h2>
-            <p>
-              이용자는 언제든지 상단 프로필 버튼에서 닉네임을 직접 수정하거나 작성한 독서 기록을 수정·삭제할 수 있으며,
-              계정 및 저장 정보의 열람·정정·삭제·처리정지를 아래 제10조 연락처로 요구할 수 있습니다.
-              요구 접수 시 정당한 사유가 없는 한 <strong>10일 이내</strong>에 조치하고 결과를 안내합니다.
-            </p>
+            <ul className="list-disc pl-5 space-y-1 text-neutral-600">
+              <li>
+                <strong>앱 내 직접 처리(즉시 반영):</strong> 이용자는 언제든지 상단 닉네임(계정 설정) 버튼에서 닉네임을 수정하거나, 작성한 책·독서 기록·댓글을 수정·삭제할 수 있습니다.
+              </li>
+              <li>
+                <strong>내 데이터 백업받기:</strong> 계정 설정 또는 탈퇴 안내 화면에서 본인의 프로필, 서재 도서, 기록·감상문, 댓글, 좋아요 내역을 JSON 또는 Markdown 파일로 즉시 내려받을 수 있습니다. (비밀번호·개인 Gemini API 키·타인 비공개 정보 제외)
+              </li>
+              <li>
+                <strong>앱 내 회원 탈퇴:</strong> 계정 설정 하단의 <strong>[회원 탈퇴]</strong>에서 백업 안내, 본인 확인(비밀번호 재입력 또는 Google 재인증), 최종 확인을 거쳐 유예 기간 없이 즉시 계정을 영구 삭제할 수 있습니다.
+              </li>
+              <li>
+                <strong>운영자 연락처를 통한 보조 요청:</strong> 계정 접근이 불가능한 경우 등 예외 상황에서는 제10조 이메일로 열람·정정·삭제·처리정지를 요구할 수 있으며, 정당한 사유가 없는 한 <strong>10일 이내</strong>에 조치하고 결과를 안내합니다.
+              </li>
+            </ul>
           </section>
 
           <section className="space-y-2">
@@ -240,7 +255,7 @@ export default function PrivacyPage() {
               본 개인정보처리방침이 변경될 경우 시행일 최소 7일 전부터 서비스 화면 또는 본 페이지를 통해 사전 공지합니다.
             </p>
             <p className="text-xs text-neutral-500 pt-1">
-              부칙: 이 개인정보처리방침은 2026년 11월 11일부터 시행합니다.
+              부칙: 이 개인정보처리방침은 2026년 11월 11일부터 시행하며, 개정 사항은 2026년 12월 17일부터 적용합니다.
             </p>
           </section>
         </div>

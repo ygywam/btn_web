@@ -159,3 +159,33 @@ create policy "본인 댓글 작성 허용" on public.comments
 drop policy if exists "본인 댓글 삭제 허용" on public.comments;
 create policy "본인 댓글 삭제 허용" on public.comments
   for delete using (auth.uid() = user_id);
+
+-- ============================================================
+-- 회원 탈퇴 RPC (서비스 롤 키 없이도 로그인한 본인이 즉시 영구 탈퇴 가능)
+-- ============================================================
+
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  target_user_id uuid;
+begin
+  target_user_id := auth.uid();
+  if target_user_id is null then
+    raise exception '인증된 사용자만 회원 탈퇴할 수 있습니다.';
+  end if;
+
+  delete from public.comments where user_id = target_user_id;
+  delete from public.likes where user_id = target_user_id;
+  delete from public.posts where user_id = target_user_id;
+  delete from public.books where user_id = target_user_id;
+  delete from public.profiles where id = target_user_id;
+  delete from auth.users where id = target_user_id;
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public;
+grant execute on function public.delete_my_account() to authenticated;
