@@ -25,3 +25,4 @@
 - [x] 23. 카카오 도서 검색 API 종료 대응: 도서관 정보나루(`DATA4LIBRARY_API_KEY`, `srchBooks`·`srchDtlList`) + 국립중앙도서관(`NL_API_KEY`, 쪽수 조회) 하이브리드 전환 및 UI·문서 갱신
 - [x] 24. 북튜닝 수정 요청 문서(정정 사항 2건, P0 3건, P1 3건, P2 8건) 전면 반영: 닉네임 변경 크래시 방어·검증, 기록 모달 비공개 초기화, 인증 오류 한국어화·비밀번호 찾기/표시 토글, 내 기록 전체보기·수정/삭제, 책 상세·수정/삭제, 쪽수·진도 단일 계산 기준(`readingStats.ts`), 검색 타임아웃·AI 키 미설정 UX 통일, 접근성·스켈레톤·미리보기·390px 닉네임 유지 (문법·단위 검증 통과, Google Drive 환경 제약으로 브라우저 재검증 대기)
 - [x] 25. 앱 내 내 데이터 백업/내보내기(JSON·Markdown)·3단계 회원 탈퇴(`AccountDeleteModal`, `/api/account/delete`, `delete_my_account` RPC)·개인정보처리방침/이용약관 문구 일치화 구현 (구문·백업 단위 검증 통과, 실 Supabase 환경은 `schema.sql` RPC 실행 또는 `SUPABASE_SERVICE_ROLE_KEY` 설정 후 배포 검증 필요)
+- [x] 26. `src/lib/db.ts` 중복 정의(`fetchUserComments`·`fetchUserLikes`) 제거 및 로컬 `npm run build` 검증·프로덕션 배포 복구

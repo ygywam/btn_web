@@ -104,34 +104,6 @@ export async function deleteBookDb(bookId: string, userId: string): Promise<void
 }
 
 /**
- * 본인 계정이 작성한 댓글 목록 조회 (백업/내보내기용)
- */
-export async function fetchUserComments(userId: string): Promise<Comment[]> {
-  const { data, error } = await supabase
-    .from('comments')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-
-  if (error) throw error;
-  return (data || []) as Comment[];
-}
-
-/**
- * 본인 계정이 누른 좋아요 목록 조회 (백업/내보내기용)
- */
-export async function fetchUserLikes(userId: string): Promise<Like[]> {
-  const { data, error } = await supabase
-    .from('likes')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-
-  if (error) throw error;
-  return (data || []) as Like[];
-}
-
-/**
  * RLS 정책에 따라 조회 가능한 피드(본인 비공개 기록 + 전체 공개 피드)와 작성자·도서·좋아요·댓글 수 조합 조회
  */
 export async function fetchVisiblePosts(userId: string, myBooks: Book[] = []): Promise<Post[]> {
@@ -307,34 +279,6 @@ export async function deletePostDb(postId: string, userId: string): Promise<void
     .eq('user_id', userId);
 
   if (error) throw error;
-}
-
-/**
- * 본인 계정이 작성한 댓글 목록 조회 (백업/내보내기용)
- */
-export async function fetchUserComments(userId: string): Promise<Comment[]> {
-  const { data, error } = await supabase
-    .from('comments')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-
-  if (error) throw error;
-  return (data || []) as Comment[];
-}
-
-/**
- * 본인 계정이 누른 좋아요 목록 조회 (백업/내보내기용)
- */
-export async function fetchUserLikes(userId: string): Promise<Like[]> {
-  const { data, error } = await supabase
-    .from('likes')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-
-  if (error) throw error;
-  return (data || []) as Like[];
 }
 
 /**
