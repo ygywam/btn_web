@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import {
   X,
   AlertTriangle,
@@ -56,6 +56,9 @@ export default function AccountDeleteModal({
   onDeleted,
 }: AccountDeleteModalProps) {
   const uid = useId();
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const profileId = profile?.id;
   const [step, setStep] = useState<1 | 2 | 3>(initialStep);
   const [authMeta, setAuthMeta] = useState<AuthAccountMeta | null>(null);
   const [isLoadingMeta, setIsLoadingMeta] = useState(false);
@@ -80,7 +83,7 @@ export default function AccountDeleteModal({
   const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
-    if (!isOpen || !profile) return;
+    if (!isOpen || !profileId || !profileRef.current) return;
 
     setStep(initialStep);
     setHasBackedUp(false);
@@ -95,10 +98,10 @@ export default function AccountDeleteModal({
     setDeleteError('');
 
     setIsLoadingMeta(true);
-    getCurrentAuthMeta(profile)
+    getCurrentAuthMeta(profileRef.current)
       .then((meta) => setAuthMeta(meta))
       .finally(() => setIsLoadingMeta(false));
-  }, [isOpen, profile, initialStep, googleReauthCompleted]);
+  }, [isOpen, profileId, initialStep, googleReauthCompleted]);
 
   useEffect(() => {
     if (!isOpen) return;

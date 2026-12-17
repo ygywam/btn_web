@@ -142,13 +142,20 @@ export async function restoreSessionProfile(): Promise<Profile | null> {
       console.error('프로필 조회 오류:', selectError);
     }
 
-    if (existing) {
-      saveProfileToStorage(existing as Profile);
-      return existing as Profile;
-    }
-
     // Google OAuth 최초 로그인 등으로 프로필 행이 아직 없으면 이메일 대신 안전한 기본 별칭 사용
     const fallbackName = sanitizeFallbackNickname(session.user.user_metadata?.full_name);
+
+    if (existing) {
+      const normalizedExisting: Profile = {
+        id: existing.id as string,
+        nickname: (existing.nickname as string | null) || fallbackName,
+        avatar_url: (existing.avatar_url as string | null) ?? null,
+        created_at: (existing.created_at as string) || new Date().toISOString(),
+      };
+      saveProfileToStorage(normalizedExisting);
+      return normalizedExisting;
+    }
+
     const created: Profile = {
       id: session.user.id,
       nickname: fallbackName,
@@ -160,7 +167,6 @@ export async function restoreSessionProfile(): Promise<Profile | null> {
       .insert({
         id: created.id,
         nickname: created.nickname,
-        avatar_url: created.avatar_url,
       })
       .select()
       .maybeSingle();
@@ -169,7 +175,14 @@ export async function restoreSessionProfile(): Promise<Profile | null> {
       console.error('초기 프로필 생성 오류:', insertError);
     }
 
-    const finalProfile = (inserted as Profile) || created;
+    const finalProfile: Profile = inserted
+      ? {
+          id: inserted.id as string,
+          nickname: (inserted.nickname as string | null) || created.nickname,
+          avatar_url: (inserted.avatar_url as string | null) ?? null,
+          created_at: (inserted.created_at as string) || created.created_at,
+        }
+      : created;
     saveProfileToStorage(finalProfile);
     return finalProfile;
   } catch (err) {
@@ -295,7 +308,6 @@ export async function signUpWithEmail(
         {
           id: fallbackProfile.id,
           nickname: fallbackProfile.nickname,
-          avatar_url: fallbackProfile.avatar_url,
         },
         { onConflict: 'id' }
       )
@@ -306,7 +318,14 @@ export async function signUpWithEmail(
       console.error('회원가입 프로필 저장 오류:', profileError);
     }
 
-    const finalProfile = (savedRow as Profile) || fallbackProfile;
+    const finalProfile: Profile = savedRow
+      ? {
+          id: savedRow.id as string,
+          nickname: (savedRow.nickname as string | null) || fallbackProfile.nickname,
+          avatar_url: (savedRow.avatar_url as string | null) ?? null,
+          created_at: (savedRow.created_at as string) || fallbackProfile.created_at,
+        }
+      : fallbackProfile;
     saveProfileToStorage(finalProfile);
     return { status: 'SUCCESS', profile: finalProfile };
   }
@@ -366,8 +385,14 @@ export async function saveUserNickname(nickname: string): Promise<Profile> {
       if (updateError) {
         throw new Error(translateAuthError(updateError, '닉네임을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.'));
       }
-      saveProfileToStorage(updated as Profile);
-      return updated as Profile;
+      const normalizedUpdated: Profile = {
+        id: updated.id as string,
+        nickname: (updated.nickname as string | null) || cleanNickname,
+        avatar_url: (updated.avatar_url as string | null) ?? null,
+        created_at: (updated.created_at as string) || new Date().toISOString(),
+      };
+      saveProfileToStorage(normalizedUpdated);
+      return normalizedUpdated;
     }
 
     const { data: inserted, error: insertError } = await supabase
@@ -375,7 +400,6 @@ export async function saveUserNickname(nickname: string): Promise<Profile> {
       .insert({
         id: user.id,
         nickname: cleanNickname,
-        avatar_url: user.user_metadata?.avatar_url || cached?.avatar_url || null,
       })
       .select()
       .single();
@@ -383,8 +407,14 @@ export async function saveUserNickname(nickname: string): Promise<Profile> {
     if (insertError) {
       throw new Error(translateAuthError(insertError, '프로필을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.'));
     }
-    saveProfileToStorage(inserted as Profile);
-    return inserted as Profile;
+    const normalizedInserted: Profile = {
+      id: inserted.id as string,
+      nickname: (inserted.nickname as string | null) || cleanNickname,
+      avatar_url: (inserted.avatar_url as string | null) ?? null,
+      created_at: (inserted.created_at as string) || new Date().toISOString(),
+    };
+    saveProfileToStorage(normalizedInserted);
+    return normalizedInserted;
   }
 
   const localProfile: Profile = {

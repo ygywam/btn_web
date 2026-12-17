@@ -130,7 +130,7 @@ export async function fetchVisiblePosts(userId: string, myBooks: Book[] = []): P
   // 외래키 조인 오류 없이 안전하게 병렬 조회
   const [profilesRes, booksRes, likesRes, commentsRes] = await Promise.all([
     authorIds.length > 0
-      ? supabase.from('profiles').select('id, nickname, avatar_url, created_at').in('id', authorIds)
+      ? supabase.from('profiles').select('*').in('id', authorIds)
       : Promise.resolve({ data: [], error: null }),
     missingBookIds.length > 0
       ? supabase.from('books').select('*').in('id', missingBookIds)
@@ -140,7 +140,15 @@ export async function fetchVisiblePosts(userId: string, myBooks: Book[] = []): P
   ]);
 
   const profileMap = new Map<string, Profile>(
-    ((profilesRes.data || []) as Profile[]).map((pr) => [pr.id, pr])
+    ((profilesRes.data || []) as Array<Partial<Profile> & { id: string }>).map((pr) => [
+      pr.id,
+      {
+        id: pr.id,
+        nickname: pr.nickname || '독서가',
+        avatar_url: (pr.avatar_url as string | null) ?? null,
+        created_at: pr.created_at || '',
+      },
+    ])
   );
   const bookMap = new Map<string, Book>(myBookMap);
   ((booksRes.data || []) as Book[]).forEach((bk) => bookMap.set(bk.id, bk));
@@ -323,11 +331,19 @@ export async function fetchPostComments(postId: string): Promise<Comment[]> {
   const authorIds = Array.from(new Set(data.map((c) => c.user_id as string)));
   const { data: profilesData } = await supabase
     .from('profiles')
-    .select('id, nickname, avatar_url, created_at')
+    .select('*')
     .in('id', authorIds);
 
   const profileMap = new Map<string, Profile>(
-    ((profilesData || []) as Profile[]).map((p) => [p.id, p])
+    ((profilesData || []) as Array<Partial<Profile> & { id: string }>).map((p) => [
+      p.id,
+      {
+        id: p.id,
+        nickname: p.nickname || '독서가',
+        avatar_url: (p.avatar_url as string | null) ?? null,
+        created_at: p.created_at || '',
+      },
+    ])
   );
 
   return data.map((c) => ({
